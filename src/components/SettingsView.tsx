@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Globe, History, Lock, LogOut, ShieldCheck, User } from 'lucide-react';
+import { Film, Globe, History, Lock, LogOut, ShieldCheck, User } from 'lucide-react';
 import { apiRequest, formatEgp } from '../lib/api';
 import { t } from '../lib/i18n';
 import type { AppConfig, Lang, PublicUser, TransactionRecord } from '../types';
 import { OwnerPanel } from './OwnerPanel';
+import { PromoVideoStudio } from './PromoVideoStudio';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
@@ -31,6 +32,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const isOwner = user?.role === 'owner';
   const [tab, setTab] = useState<'profile' | 'password' | 'history' | 'owner'>('profile');
+  const [showPromoStudio, setShowPromoStudio] = useState(false);
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -113,6 +115,41 @@ export function SettingsView({
       </div>
 
       <PWAInstallButton lang={lang} variant="card" />
+
+      {/* Direct Promo Video Ad Studio Launcher */}
+      <div className="rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <Film className="w-5 h-5 text-emerald-400" />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-white">
+              {lang === 'ar' ? 'استوديو إعلان الفيديو للموقع' : 'Website Promo Video Ad Studio'}
+            </div>
+            <div className="text-xs text-slate-400">
+              {lang === 'ar'
+                ? 'شاهد إعلان احترافي بصوت شخص مصري يشرح الموقع وحمّله مباشرة لـ TikTok و Reels و Facebook.'
+                : 'Preview and export an animated promo video with an Egyptian voiceover for TikTok, Reels & Facebook.'}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowPromoStudio((v) => !v)}
+          className="h-10 px-4 rounded-xl font-semibold text-xs text-[#052218] shrink-0 cursor-pointer"
+          style={{ backgroundColor: 'var(--pb-accent)' }}
+        >
+          {showPromoStudio
+            ? lang === 'ar'
+              ? 'إخفاء الاستوديو'
+              : 'Hide Studio'
+            : lang === 'ar'
+              ? 'فتح استوديو الفيديو'
+              : 'Open Video Studio'}
+        </button>
+      </div>
+
+      {showPromoStudio && <PromoVideoStudio config={config} lang={lang} />}
 
       {!user ? (
         <div className="rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-10 text-center space-y-4">

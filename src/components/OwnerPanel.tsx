@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, ExternalLink, RefreshCw, Send, Sparkles, X } from 'lucide-react';
+import { Check, ExternalLink, Film, RefreshCw, Send, Sparkles, X } from 'lucide-react';
 import { apiRequest, formatEgp, resolveReceiptUrl } from '../lib/api';
 import type { AppConfig, GameKey, Lang, OwnerStats, WalletRequest } from '../types';
+import { PromoVideoStudio } from './PromoVideoStudio';
 
 interface OwnerPanelProps {
   config: AppConfig;
@@ -16,7 +17,7 @@ interface ChatMsg {
 }
 
 export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
-  const [subTab, setSubTab] = useState<'queue' | 'ai'>('queue');
+  const [subTab, setSubTab] = useState<'queue' | 'ai' | 'video'>('queue');
   const [requests, setRequests] = useState<WalletRequest[]>([]);
   const [stats, setStats] = useState<OwnerStats | null>(null);
   const [filterStatus, setFilterStatus] = useState<'Pending' | 'All'>('Pending');
@@ -178,11 +179,11 @@ export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
       )}
 
       {/* Owner Sub-Tabs */}
-      <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0F1923] border border-[#2B3C4D] max-w-md">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#0F1923] border border-[#2B3C4D] max-w-xl">
         <button
           type="button"
           onClick={() => setSubTab('queue')}
-          className={`min-h-[40px] rounded-lg text-xs font-semibold cursor-pointer ${
+          className={`min-h-[40px] rounded-lg text-xs font-semibold cursor-pointer px-2 ${
             subTab === 'queue' ? 'bg-[#1E2B37] text-white' : 'text-slate-400 hover:text-white'
           }`}
         >
@@ -191,16 +192,28 @@ export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
         <button
           type="button"
           onClick={() => setSubTab('ai')}
-          className={`min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer ${
+          className={`min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer px-2 ${
             subTab === 'ai' ? 'bg-[#1E2B37] text-emerald-400' : 'text-slate-400 hover:text-emerald-300'
           }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
           {lang === 'ar' ? 'استوديو الذكاء' : 'AI App Studio'}
         </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('video')}
+          className={`min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer px-2 ${
+            subTab === 'video' ? 'bg-[#1E2B37] text-emerald-400' : 'text-slate-400 hover:text-emerald-300'
+          }`}
+        >
+          <Film className="w-3.5 h-3.5" />
+          {lang === 'ar' ? 'فيديو الإعلان' : 'Promo Video'}
+        </button>
       </div>
 
-      {subTab === 'queue' ? (
+      {subTab === 'video' ? (
+        <PromoVideoStudio config={config} lang={lang} />
+      ) : subTab === 'queue' ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-400">

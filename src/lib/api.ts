@@ -1,26 +1,25 @@
-import { handleLocalApi } from './localBackend';
-import { getReceiptDataUrl, getSessionUserId, setSessionUserId } from './localStore';
+import { getReceiptPreview } from './gameRuntime';
+import { handleSupabaseApi } from './supabaseBackend';
 
-let inMemoryToken: string | null = getSessionUserId();
+let inMemoryToken: string | null = null;
 
 export function setAuthToken(token: string | null): void {
   inMemoryToken = token;
-  setSessionUserId(token);
 }
 
 export function getAuthToken(): string | null {
-  return inMemoryToken || getSessionUserId();
+  return inMemoryToken;
 }
 
 export function resolveReceiptUrl(screenshotFile: string | undefined): string | null {
-  return getReceiptDataUrl(screenshotFile);
+  return getReceiptPreview(screenshotFile);
 }
 
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  return handleLocalApi<T>(path, options, getAuthToken());
+  return handleSupabaseApi<T>(path, options);
 }
 
 export function formatEgp(amount: number): string {
