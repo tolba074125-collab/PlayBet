@@ -1,6 +1,124 @@
-import { fairFloat, roundMoney } from './engine.ts';
+import { hmacSha256 } from './fairCrypto';
 
-// ---------------- 1. Limbo ----------------
+export function roundMoney(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100) / 100;
+}
+
+export function fairFloat(serverSeed: string, clientSeed: string, nonce: number, cursor = 0): number {
+  const hash = hmacSha256(serverSeed, `${clientSeed}:${nonce}:${cursor}`);
+  const intVal = parseInt(hash.slice(0, 13), 16);
+  const maxVal = 0x10000000000000;
+  return intVal / maxVal;
+}
+
+// ---------------- Core Originals (Crash, Mines, Dice, Wheel) ----------------
+export function computeCrashPoint(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  winRatePct: number
+): number {
+  const p = Math.min(Math.max(winRatePct, 5), 90) / 100;
+  const r = fairFloat(serverSeed, clientSeed, nonce, 0);
+  const rTail = fairFloat(serverSeed, clientSeed, nonce, 1);
+
+  if (r >= p) {
+    const raw = 1.0 + Math.pow(rTail, 1.35) * 0.98;
+    return Math.max(1.0, Math.min(1.99, Math.floor(raw * 100) / 100));
+  }
+
+  const raw = 2.0 / Math.max(0.04, 1 - rTail * 0.96);
+  return Math.min(50.0, Math.floor(raw * 100) / 100);
+}
+
+export function crashMultiplierAtElapsed(elapsedMs: number): number {
+  const t = Math.max(0, elapsedMs) / 1000;
+  const m = Math.exp(0.125 * t);
+  return Math.floor(Math.max(1.0, m) * 100) / 100;
+}
+
+export function computeMinePositions(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  mineCount: number
+): number[] {
+  const safeMineCount = Math.min(Math.max(Math.round(mineCount), 1), 24);
+  const cells = Array.from({ length: 25 }, (_, i) => i);
+  for (let i = cells.length - 1; i > 0; i--) {
+    const f = fairFloat(serverSeed, clientSeed, nonce, i);
+    const j = Math.floor(f * (i + 1));
+    const tmp = cells[i];
+    cells[i] = cells[j];
+    cells[j] = tmp;
+  }
+  return cells.slice(0, safeMineCount).sort((a, b) => a - b);
+}
+
+export function computeMinesMultiplier(mineCount: number, safeRevealed: number, winRatePct: number): number {
+  if (safeRevealed <= 0) return 1.0;
+  const total = 25;
+  let prob = 1.0;
+  for (let i = 0; i < safeRevealed; i++) {
+    prob *= (total - mineCount - i) / (total - i);
+  }
+  const edgeFactor = Math.min(0.98, Math.max(0.75, 0.72 + (winRatePct / 100) * 0.52));
+  const mult = edgeFactor / Math.max(prob, 0.0001);
+  return Math.min(250, Math.max(1.01, Math.floor(mult * 100) / 100));
+}
+
+export function computeDiceRoll(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  winRatePct: number,
+  direction: 'over' | 'under',
+  target: number
+): { roll: number; won: boolean; multiplier: number; winChance: number } {
+  const clampedTarget = Math.min(Math.max(Math.round(target), 5), 95);
+  const rawWinChance = direction === 'over' ? 100 - clampedTarget : clampedTarget;
+  const edgeScalar = Math.min(0.99, Math.max(0.6, (winRatePct / 40) * 0.96));
+  const multiplier = Math.max(1.05, Math.min(18.0, Math.floor(((100 * edgeScalar) / rawWinChance) * 100) / 100));
+
+  const f = fairFloat(serverSeed, clientSeed, nonce, 0);
+  const roll = Math.floor(f * 10000) / 100;
+  const won = direction === 'over' ? roll > clampedTarget : roll < clampedTarget;
+
+  return { roll, won, multiplier, winChance: rawWinChance };
+}
+
+export function computeWheelOrFlip(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  winRatePct: number,
+  _mode: 'wheel' | 'coin',
+  choice: 'heads' | 'tails' = 'heads'
+): { won: boolean; multiplier: number; segmentIndex: number; coinOutcome: 'heads' | 'tails'; rollPct: number } {
+  const p = Math.min(Math.max(winRatePct, 5), 90) / 100;
+  const f = fairFloat(serverSeed, clientSeed, nonce, 0);
+  const f2 = fairFloat(serverSeed, clientSeed, nonce, 1);
+  const won = f < p;
+  const multiplier = 2.4;
+
+  const winSegments = [0, 2, 5, 7];
+  const loseSegments = [1, 3, 4, 6, 8, 9];
+  const segmentIndex = won
+    ? winSegments[Math.floor(f2 * winSegments.length)]
+    : loseSegments[Math.floor(f2 * loseSegments.length)];
+
+  const coinOutcome: 'heads' | 'tails' = won ? choice : choice === 'heads' ? 'tails' : 'heads';
+
+  return {
+    won,
+    multiplier,
+    segmentIndex,
+    coinOutcome,
+    rollPct: Math.floor(f * 10000) / 100,
+  };
+}
+
+// ---------------- Limbo, Plinko, Roulette, Blackjack ----------------
 export function computeLimboRound(
   serverSeed: string,
   clientSeed: string,
@@ -9,17 +127,15 @@ export function computeLimboRound(
   targetMultiplier: number
 ): { resultMultiplier: number; won: boolean; winChance: number; payoutMult: number } {
   const target = Math.max(1.01, Math.min(1000, Math.round(targetMultiplier * 100) / 100));
-  // House edge calibrated around 4% at default winRatePct=40
-  const edge = Math.min(0.99, Math.max(0.75, 0.72 + (winRatePct / 100) * 0.6)); // 0.96 at 40%
+  const edge = Math.min(0.99, Math.max(0.75, 0.72 + (winRatePct / 100) * 0.6));
   const r = Math.max(0.0001, fairFloat(serverSeed, clientSeed, nonce, 0));
-  const rawResult = Math.max(1.0, Math.floor(((edge / r) * 100)) / 100);
+  const rawResult = Math.max(1.0, Math.floor((edge / r) * 100) / 100);
   const resultMultiplier = Math.min(5000, rawResult);
   const won = resultMultiplier >= target;
-  const winChance = Math.min(98, Math.max(0.09, Math.round(((edge / target) * 100) * 100) / 100));
+  const winChance = Math.min(98, Math.max(0.09, Math.round((edge / target) * 100 * 100) / 100));
   return { resultMultiplier, won, winChance, payoutMult: target };
 }
 
-// ---------------- 2. Plinko ----------------
 export type PlinkoRisk = 'low' | 'medium' | 'high';
 
 const PLINKO_MULTIPLIERS: Record<PlinkoRisk, Record<8 | 12 | 16, number[]>> = {
@@ -55,7 +171,7 @@ export function computePlinkoDrop(
   let rights = 0;
   for (let i = 0; i < rows; i++) {
     const f = fairFloat(serverSeed, clientSeed, nonce, i);
-    const dir = f >= 0.5 ? 1 : 0; // 1 = right, 0 = left
+    const dir = f >= 0.5 ? 1 : 0;
     path.push(dir);
     rights += dir;
   }
@@ -64,15 +180,9 @@ export function computePlinkoDrop(
   return { path, bucketIndex: rights, multiplier, table };
 }
 
-// ---------------- 3. European Roulette ----------------
 export const ROULETTE_RED = new Set([
   1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
 ]);
-
-export const ROULETTE_WHEEL_ORDER = [
-  0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
-  5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
-];
 
 export type RouletteBetType =
   | 'red'
@@ -88,7 +198,7 @@ export type RouletteBetType =
 
 export interface RouletteBetInput {
   type: RouletteBetType;
-  value?: number; // for 'number' 0..36
+  value?: number;
   amount: number;
 }
 
@@ -99,7 +209,7 @@ export function computeRouletteSpin(
   bets: RouletteBetInput[]
 ): { winningNumber: number; color: 'green' | 'red' | 'black'; totalStake: number; totalPayout: number } {
   const f = fairFloat(serverSeed, clientSeed, nonce, 0);
-  const winningNumber = Math.floor(f * 37); // 0..36
+  const winningNumber = Math.floor(f * 37);
   const color: 'green' | 'red' | 'black' =
     winningNumber === 0 ? 'green' : ROULETTE_RED.has(winningNumber) ? 'red' : 'black';
 
@@ -149,7 +259,6 @@ export function computeRouletteSpin(
   return { winningNumber, color, totalStake, totalPayout };
 }
 
-// ---------------- 4. Blackjack ----------------
 export interface Card {
   rank: string;
   suit: 'S' | 'H' | 'D' | 'C';
@@ -188,15 +297,7 @@ export function handTotal(cards: Card[]): number {
   return total;
 }
 
-// ---------------- 5. Brick House Bonanza (5x3 · 243 Ways) ----------------
-// Features:
-//   - 243 ways to win (left-to-right consecutive reels, Wolf Wild on reels 2-5)
-//   - 6+ Golden Money Bank Scatters -> 6 Free Spins with Straw (1) -> Wood (2) -> Brick (3) frames
-//   - 3+ Banks during Free Spins -> +1 extra free spin
-//   - Wolf Blow-Down at end reveals multipliers & fixed jackpots (MINI / MINOR / MAJOR / GRAND)
-//   - 3+ Bonus Wheel Scatters -> Wheel Bonus: Mega Bank, Windmill, Brick House, or Random Jackpot
-//   - Buy Bonus: 'freespins' (100x) and 'wheel' (200x)
-
+// ---------------- Brick House Bonanza ----------------
 export type BrickHouseSymbol =
   | '10'
   | 'J'
@@ -240,7 +341,7 @@ export interface BrickHouseWayWin {
 export interface BrickHouseFrame {
   col: number;
   row: number;
-  tier: 1 | 2 | 3; // 1=Straw, 2=Wood, 3=Brick
+  tier: 1 | 2 | 3;
 }
 
 export interface BrickHouseReveal extends BrickHouseFrame {
@@ -298,9 +399,9 @@ const BH_SYMBOLS: SymDef[] = [
   { id: 'pig_green', weight: 9, pay3: 0.6, pay4: 1.4, pay5: 3.5 },
   { id: 'pig_blue', weight: 7.5, pay3: 0.9, pay4: 2.2, pay5: 5.5 },
   { id: 'pig_red', weight: 6, pay3: 1.4, pay4: 3.5, pay5: 9.0 },
-  { id: 'wild', weight: 5, pay3: 0, pay4: 0, pay5: 0 }, // Wolf Wild on reels 2-5
-  { id: 'bank', weight: 6.5, pay3: 0, pay4: 0, pay5: 0 }, // Golden Money Bank Scatter
-  { id: 'wheel', weight: 3.5, pay3: 0, pay4: 0, pay5: 0 }, // Bonus Wheel Scatter
+  { id: 'wild', weight: 5, pay3: 0, pay4: 0, pay5: 0 },
+  { id: 'bank', weight: 6.5, pay3: 0, pay4: 0, pay5: 0 },
+  { id: 'wheel', weight: 3.5, pay3: 0, pay4: 0, pay5: 0 },
 ];
 
 const BH_BY_ID = new Map<BrickHouseSymbol, SymDef>(BH_SYMBOLS.map((s) => [s.id, s]));
@@ -441,11 +542,9 @@ export function computeBrickHouseSpin(
   const grid = generateBhGrid(serverSeed, clientSeed, nonce, 0, false);
   let cursor = 30;
 
-  // Guarantee scatter placement for Bonus Buy options
   if (buyMode === 'freespins') {
     const allCells: Array<[number, number]> = [];
     for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) allCells.push([c, r]);
-    // Shuffle deterministically
     for (let i = allCells.length - 1; i > 0; i--) {
       const j = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * (i + 1));
       const tmp = allCells[i];
@@ -493,7 +592,6 @@ export function computeBrickHouseSpin(
     } else {
       playFreeSpins = true;
       if (wheelFeature === 'mega_bank') {
-        // Oversized 2x2 or 3x3 bank cluster pre-marked on the grid
         const size = fairFloat(serverSeed, clientSeed, nonce, cursor++) > 0.65 ? 3 : 2;
         const startCol = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * (5 - size + 1));
         const startRow = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * (3 - size + 1));
@@ -503,7 +601,6 @@ export function computeBrickHouseSpin(
           }
         }
       } else if (wheelFeature === 'windmill') {
-        // Windmill rolls across grid leaving Straw & Wood spots
         const marks = 6 + Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * 4);
         for (let i = 0; i < marks; i++) {
           const c = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * 5);
@@ -512,7 +609,6 @@ export function computeBrickHouseSpin(
           upgradeCell(frameMap, c, r, tier);
         }
       } else if (wheelFeature === 'brick_house') {
-        // Immediate Brick tier upgrades on 6-8 spots + boosted piggies that lock instant Brick!
         const marks = 6 + Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * 3);
         for (let i = 0; i < marks; i++) {
           const c = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * 5);
@@ -522,7 +618,6 @@ export function computeBrickHouseSpin(
       }
     }
   } else if (playFreeSpins) {
-    // Triggering bank scatters leave initial Straw frames
     for (let c = 0; c < 5; c++) {
       for (let r = 0; r < 3; r++) {
         if (grid[c][r] === 'bank') {
@@ -555,7 +650,6 @@ export function computeBrickHouseSpin(
         for (let r = 0; r < 3; r++) {
           if (sGrid[c][r] === 'bank') {
             banksHit++;
-            // In Brick House feature, every piggy hit creates an INSTANT Tier-3 Brick frame!
             const res = upgradeCell(frameMap, c, r, isBrickHouseFeature ? 3 : 1);
             if (res === 'added') added++;
             else if (res === 'upgraded') upgraded++;
@@ -563,7 +657,6 @@ export function computeBrickHouseSpin(
         }
       }
 
-      // Re-trigger rule: 3+ bank scatters awards +1 extra free spin
       let extraSpinAwarded = false;
       if (banksHit >= 3 && totalSpins < maxSpinsCap) {
         totalSpins += 1;
@@ -590,7 +683,6 @@ export function computeBrickHouseSpin(
       });
     }
 
-    // Wolf Blow-Down reveals cash multiplier or jackpot behind every Straw / Wood / Brick house
     frameMap.forEach((tier, key) => {
       const [col, row] = key.split('-').map(Number);
       const roll = fairFloat(serverSeed, clientSeed, nonce, cursor++);
@@ -599,7 +691,6 @@ export function computeBrickHouseSpin(
       let jackpot: BrickHouseJackpot | undefined;
 
       if (tier === 1) {
-        // Straw House
         if (jpRoll > 0.985) {
           jackpot = 'mini';
           prizeMult = BRICKHOUSE_JACKPOTS.mini;
@@ -607,7 +698,6 @@ export function computeBrickHouseSpin(
           prizeMult = Math.round((0.8 + roll * 3.2) * 10) / 10;
         }
       } else if (tier === 2) {
-        // Wood House
         if (jpRoll > 0.97) {
           jackpot = 'minor';
           prizeMult = BRICKHOUSE_JACKPOTS.minor;
@@ -618,7 +708,6 @@ export function computeBrickHouseSpin(
           prizeMult = Math.round((4.5 + roll * 13.5) * 10) / 10;
         }
       } else {
-        // Brick House
         if (jpRoll > 0.997) {
           jackpot = 'grand';
           prizeMult = BRICKHOUSE_JACKPOTS.grand;
@@ -661,3 +750,341 @@ export function computeBrickHouseSpin(
   };
 }
 
+// ---------------- Hi-Lo, Tower, Keno, Baccarat, Video Poker, Scratch ----------------
+export function cardRankNumber(rank: string): number {
+  if (rank === 'A') return 1;
+  if (rank === 'J') return 11;
+  if (rank === 'Q') return 12;
+  if (rank === 'K') return 13;
+  return Number(rank);
+}
+
+export function hiloMultipliers(currentRank: string): {
+  higherMult: number;
+  lowerMult: number;
+  sameMult: number;
+  higherChance: number;
+  lowerChance: number;
+} {
+  const v = cardRankNumber(currentRank);
+  const higherCount = 13 - v;
+  const lowerCount = v - 1;
+  const edge = 0.96;
+  const higherChance = higherCount > 0 ? Math.round((higherCount / 13) * 1000) / 10 : 0;
+  const lowerChance = lowerCount > 0 ? Math.round((lowerCount / 13) * 1000) / 10 : 0;
+  return {
+    higherMult: higherCount > 0 ? Math.max(1.05, Math.floor((edge * (13 / higherCount)) * 100) / 100) : 0,
+    lowerMult: lowerCount > 0 ? Math.max(1.05, Math.floor((edge * (13 / lowerCount)) * 100) / 100) : 0,
+    sameMult: 12.0,
+    higherChance,
+    lowerChance,
+  };
+}
+
+export function drawRandomCard(serverSeed: string, clientSeed: string, nonce: number, cursor: number): Card {
+  const rIdx = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor) * RANKS.length);
+  const sIdx = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor + 1000) * SUITS.length);
+  const rank = RANKS[rIdx];
+  const suit = SUITS[sIdx];
+  return { rank, suit, value: cardRankNumber(rank) };
+}
+
+export type TowerDifficulty = 'easy' | 'medium' | 'hard';
+export const TOWER_FLOORS = 8;
+
+export function towerConfig(diff: TowerDifficulty): { cols: number; trapsPerFloor: number; stepMult: number } {
+  if (diff === 'easy') return { cols: 4, trapsPerFloor: 1, stepMult: 1.29 };
+  if (diff === 'hard') return { cols: 3, trapsPerFloor: 2, stepMult: 2.88 };
+  return { cols: 3, trapsPerFloor: 1, stepMult: 1.44 };
+}
+
+export function generateTowerTraps(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  diff: TowerDifficulty
+): number[][] {
+  const { cols, trapsPerFloor } = towerConfig(diff);
+  const floors: number[][] = [];
+  let cursor = 0;
+  for (let f = 0; f < TOWER_FLOORS; f++) {
+    const pool = Array.from({ length: cols }, (_, i) => i);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(fairFloat(serverSeed, clientSeed, nonce, cursor++) * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    floors.push(pool.slice(0, trapsPerFloor));
+  }
+  return floors;
+}
+
+export function towerMultiplierAtFloor(diff: TowerDifficulty, floorCount: number): number {
+  if (floorCount <= 0) return 1;
+  const { stepMult } = towerConfig(diff);
+  return Math.round(Math.pow(stepMult, floorCount) * 100) / 100;
+}
+
+export type KenoRisk = 'classic' | 'low' | 'high';
+
+const KENO_PAYTABLES: Record<KenoRisk, Record<number, number[]>> = {
+  classic: {
+    1: [0, 3.8],
+    2: [0, 1.8, 5.1],
+    3: [0, 0, 2.8, 50],
+    4: [0, 0, 1.7, 10, 100],
+    5: [0, 0, 1.4, 4, 14, 390],
+    6: [0, 0, 0, 3, 9, 180, 710],
+    7: [0, 0, 0, 2, 7, 30, 400, 800],
+    8: [0, 0, 0, 2, 4, 11, 67, 400, 900],
+    9: [0, 0, 0, 2, 2.5, 5, 15, 100, 500, 1000],
+    10: [0, 0, 0, 1.6, 2, 4, 7, 26, 100, 500, 1000],
+  },
+  low: {
+    1: [0.5, 2.4],
+    2: [0, 2.0, 3.8],
+    3: [0, 1.1, 1.38, 26],
+    4: [0, 0, 2.2, 7.9, 90],
+    5: [0, 0, 1.5, 4.2, 13, 300],
+    6: [0, 0, 1.1, 2, 6.2, 100, 700],
+    7: [0, 0, 1.1, 1.6, 3.5, 15, 225, 700],
+    8: [0, 0, 1.1, 1.5, 2, 5.5, 39, 100, 800],
+    9: [0, 0, 1.1, 1.3, 1.7, 2.5, 7.5, 50, 250, 1000],
+    10: [0, 0, 1.1, 1.2, 1.3, 1.8, 3.5, 13, 50, 250, 1000],
+  },
+  high: {
+    1: [0, 3.96],
+    2: [0, 0, 17.1],
+    3: [0, 0, 0, 81.5],
+    4: [0, 0, 0, 10, 259],
+    5: [0, 0, 0, 4.5, 48, 450],
+    6: [0, 0, 0, 0, 11, 350, 710],
+    7: [0, 0, 0, 0, 7, 90, 400, 800],
+    8: [0, 0, 0, 0, 5, 20, 270, 600, 900],
+    9: [0, 0, 0, 0, 4, 11, 56, 500, 800, 1000],
+    10: [0, 0, 0, 0, 3.5, 8, 13, 63, 500, 800, 1000],
+  },
+};
+
+export function getKenoRow(risk: KenoRisk, pickCount: number): number[] {
+  return KENO_PAYTABLES[risk][Math.min(10, Math.max(1, pickCount))] ?? [0];
+}
+
+export function computeKenoDraw(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  picks: number[],
+  risk: KenoRisk
+): { drawn: number[]; hits: number[]; multiplier: number; table: number[] } {
+  const pool = Array.from({ length: 40 }, (_, i) => i + 1);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(fairFloat(serverSeed, clientSeed, nonce, i) * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const drawn = pool.slice(0, 10);
+  const pickSet = new Set(picks);
+  const hits = drawn.filter((n) => pickSet.has(n));
+  const table = getKenoRow(risk, picks.length);
+  const multiplier = table[hits.length] ?? 0;
+  return { drawn, hits, multiplier, table };
+}
+
+function baccCardVal(c: Card): number {
+  if (c.rank === 'A') return 1;
+  if (['10', 'J', 'Q', 'K'].includes(c.rank)) return 0;
+  return Number(c.rank);
+}
+
+function baccTotal(cards: Card[]): number {
+  return cards.reduce((s, c) => s + baccCardVal(c), 0) % 10;
+}
+
+export function computeBaccaratDeal(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number,
+  bet: { side: 'player' | 'banker' | 'tie'; amount: number }
+): {
+  playerHand: Card[];
+  bankerHand: Card[];
+  playerTotal: number;
+  bankerTotal: number;
+  winner: 'player' | 'banker' | 'tie';
+  natural: boolean;
+  payoutAmount: number;
+  multiplier: number;
+} {
+  const deck = createShuffledDeck(serverSeed, clientSeed, nonce);
+  const playerHand = [deck.pop()!, deck.pop()!];
+  const bankerHand = [deck.pop()!, deck.pop()!];
+
+  let pTotal = baccTotal(playerHand);
+  let bTotal = baccTotal(bankerHand);
+  const natural = pTotal >= 8 || bTotal >= 8;
+
+  if (!natural) {
+    let playerThirdVal: number | null = null;
+    if (pTotal <= 5) {
+      const c3 = deck.pop()!;
+      playerHand.push(c3);
+      playerThirdVal = baccCardVal(c3);
+      pTotal = baccTotal(playerHand);
+    }
+
+    if (playerThirdVal === null) {
+      if (bTotal <= 5) bankerHand.push(deck.pop()!);
+    } else {
+      const v = playerThirdVal;
+      const draw =
+        bTotal <= 2 ||
+        (bTotal === 3 && v !== 8) ||
+        (bTotal === 4 && v >= 2 && v <= 7) ||
+        (bTotal === 5 && v >= 4 && v <= 7) ||
+        (bTotal === 6 && (v === 6 || v === 7));
+      if (draw) bankerHand.push(deck.pop()!);
+    }
+    bTotal = baccTotal(bankerHand);
+  }
+
+  const winner: 'player' | 'banker' | 'tie' =
+    pTotal > bTotal ? 'player' : bTotal > pTotal ? 'banker' : 'tie';
+
+  let multiplier = 0;
+  if (winner === 'tie' && bet.side === 'tie') multiplier = 9;
+  else if (winner === 'tie' && (bet.side === 'player' || bet.side === 'banker')) multiplier = 1;
+  else if (winner === 'player' && bet.side === 'player') multiplier = 2;
+  else if (winner === 'banker' && bet.side === 'banker') multiplier = 1.95;
+
+  const payoutAmount = roundMoney(bet.amount * multiplier);
+  return { playerHand, bankerHand, playerTotal: pTotal, bankerTotal: bTotal, winner, natural, payoutAmount, multiplier };
+}
+
+export const VIDEO_POKER_PAYTABLE: Array<{ id: string; label: string; mult: number }> = [
+  { id: 'royal_flush', label: 'Royal Flush', mult: 800 },
+  { id: 'straight_flush', label: 'Straight Flush', mult: 50 },
+  { id: 'four_kind', label: 'Four of a Kind', mult: 25 },
+  { id: 'full_house', label: 'Full House', mult: 9 },
+  { id: 'flush', label: 'Flush', mult: 6 },
+  { id: 'straight', label: 'Straight', mult: 4 },
+  { id: 'three_kind', label: 'Three of a Kind', mult: 3 },
+  { id: 'two_pair', label: 'Two Pair', mult: 2 },
+  { id: 'jacks_better', label: 'Jacks or Better', mult: 1 },
+];
+
+function pokerRankVal(rank: string): number {
+  if (rank === 'A') return 14;
+  if (rank === 'K') return 13;
+  if (rank === 'Q') return 12;
+  if (rank === 'J') return 11;
+  return Number(rank);
+}
+
+export function evaluatePokerHand(hand: Card[]): { id: string; label: string; mult: number } {
+  const ranks = hand.map((c) => pokerRankVal(c.rank)).sort((a, b) => a - b);
+  const suits = hand.map((c) => c.suit);
+  const isFlush = suits.every((s) => s === suits[0]);
+  const counts = new Map<number, number>();
+  ranks.forEach((r) => counts.set(r, (counts.get(r) ?? 0) + 1));
+  const freq = Array.from(counts.values()).sort((a, b) => b - a);
+
+  const unique = Array.from(new Set(ranks));
+  const isWheel =
+    unique.length === 5 &&
+    unique[0] === 2 &&
+    unique[1] === 3 &&
+    unique[2] === 4 &&
+    unique[3] === 5 &&
+    unique[4] === 14;
+  const isNormalStraight = unique.length === 5 && unique[4] - unique[0] === 4;
+  const isStraight = isWheel || isNormalStraight;
+
+  if (isFlush && isStraight && ranks[0] === 10 && ranks[4] === 14) {
+    return { id: 'royal_flush', label: 'Royal Flush', mult: 800 };
+  }
+  if (isFlush && isStraight) return { id: 'straight_flush', label: 'Straight Flush', mult: 50 };
+  if (freq[0] === 4) return { id: 'four_kind', label: 'Four of a Kind', mult: 25 };
+  if (freq[0] === 3 && freq[1] === 2) return { id: 'full_house', label: 'Full House', mult: 9 };
+  if (isFlush) return { id: 'flush', label: 'Flush', mult: 6 };
+  if (isStraight) return { id: 'straight', label: 'Straight', mult: 4 };
+  if (freq[0] === 3) return { id: 'three_kind', label: 'Three of a Kind', mult: 3 };
+  if (freq[0] === 2 && freq[1] === 2) return { id: 'two_pair', label: 'Two Pair', mult: 2 };
+  if (freq[0] === 2) {
+    for (const [r, c] of counts.entries()) {
+      if (c === 2 && r >= 11) return { id: 'jacks_better', label: 'Jacks or Better', mult: 1 };
+    }
+  }
+  return { id: 'none', label: 'No Winning Hand', mult: 0 };
+}
+
+export type ScratchSym = 'gem' | 'crown' | 'seven' | 'bell' | 'star' | 'coin';
+
+const SCRATCH_PRIZES: Array<{ sym: ScratchSym; mult: number; prob: number }> = [
+  { sym: 'gem', mult: 100, prob: 0.002 },
+  { sym: 'crown', mult: 25, prob: 0.008 },
+  { sym: 'seven', mult: 10, prob: 0.025 },
+  { sym: 'bell', mult: 5, prob: 0.055 },
+  { sym: 'star', mult: 2.5, prob: 0.10 },
+  { sym: 'coin', mult: 1.2, prob: 0.21 },
+];
+
+export function computeScratchCard(
+  serverSeed: string,
+  clientSeed: string,
+  nonce: number
+): { cells: ScratchSym[]; won: boolean; winningSym?: ScratchSym; multiplier: number } {
+  const r = fairFloat(serverSeed, clientSeed, nonce, 0);
+  let acc = 0;
+  let winningSym: ScratchSym | undefined;
+  let multiplier = 0;
+
+  for (const p of SCRATCH_PRIZES) {
+    acc += p.prob;
+    if (r < acc) {
+      winningSym = p.sym;
+      multiplier = p.mult;
+      break;
+    }
+  }
+
+  const allSyms: ScratchSym[] = ['gem', 'crown', 'seven', 'bell', 'star', 'coin'];
+  const cells: ScratchSym[] = [];
+
+  if (winningSym) {
+    cells.push(winningSym, winningSym, winningSym);
+    const others = allSyms.filter((s) => s !== winningSym);
+    const counts = new Map<ScratchSym, number>();
+    let c = 1;
+    while (cells.length < 9) {
+      const idx = Math.floor(fairFloat(serverSeed, clientSeed, nonce, c++) * others.length);
+      const s = others[idx];
+      if ((counts.get(s) ?? 0) < 2) {
+        counts.set(s, (counts.get(s) ?? 0) + 1);
+        cells.push(s);
+      }
+    }
+  } else {
+    const counts = new Map<ScratchSym, number>();
+    let c = 1;
+    while (cells.length < 9) {
+      const idx = Math.floor(fairFloat(serverSeed, clientSeed, nonce, c++) * allSyms.length);
+      const s = allSyms[idx];
+      if ((counts.get(s) ?? 0) < 2) {
+        counts.set(s, (counts.get(s) ?? 0) + 1);
+        cells.push(s);
+      }
+    }
+  }
+
+  for (let i = cells.length - 1; i > 0; i--) {
+    const j = Math.floor(fairFloat(serverSeed, clientSeed, nonce, 40 + i) * (i + 1));
+    const tmp = cells[i];
+    cells[i] = cells[j];
+    cells[j] = tmp;
+  }
+
+  return { cells, won: Boolean(winningSym), winningSym, multiplier };
+}

@@ -750,9 +750,9 @@ function HomeView({
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {[
-                  { label: m.homeShort, sel: m.homeTeam, odds: m.odds.home },
+                  { label: m.homeShort, sel: 'Home', odds: m.odds.home },
                   { label: 'X', sel: 'Draw', odds: m.odds.draw },
-                  { label: m.awayShort, sel: m.awayTeam, odds: m.odds.away },
+                  { label: m.awayShort, sel: 'Away', odds: m.odds.away },
                 ].map((opt) => {
                   const active = isSelected(m.id, opt.sel);
                   return (

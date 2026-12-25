@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, ExternalLink, RefreshCw, Send, Sparkles, X } from 'lucide-react';
-import { apiRequest, formatEgp } from '../lib/api';
+import { apiRequest, formatEgp, resolveReceiptUrl } from '../lib/api';
 import type { AppConfig, GameKey, Lang, OwnerStats, WalletRequest } from '../types';
 
 interface OwnerPanelProps {
@@ -263,7 +263,7 @@ export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
                       {r.screenshotFile && (
                         <button
                           type="button"
-                          onClick={() => setPreviewImg(`/api/uploads/${r.screenshotFile}`)}
+                          onClick={() => setPreviewImg(resolveReceiptUrl(r.screenshotFile))}
                           className="text-emerald-400 hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
