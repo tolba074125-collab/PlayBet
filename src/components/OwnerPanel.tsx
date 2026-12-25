@@ -61,15 +61,19 @@ export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
       setRequests(res.requests);
       setStats(res.stats);
       onConfigUpdated(res.config);
-    } catch {
-      // ignore
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Failed to load owner queue.');
     } finally {
       setRefreshing(false);
     }
   }
 
   useEffect(() => {
-    loadOverview();
+    void loadOverview();
+    const timer = window.setInterval(() => {
+      void loadOverview();
+    }, 8000);
+    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

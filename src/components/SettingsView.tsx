@@ -31,7 +31,7 @@ export function SettingsView({
   onLogout,
 }: SettingsViewProps) {
   const isOwner = user?.role === 'owner';
-  const [tab, setTab] = useState<'profile' | 'password' | 'history' | 'owner'>('profile');
+  const [tab, setTab] = useState<'profile' | 'password' | 'history' | 'owner'>(isOwner ? 'owner' : 'profile');
   const [showPromoStudio, setShowPromoStudio] = useState(false);
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');

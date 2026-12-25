@@ -372,7 +372,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
-        {!ownerClaimed && (
+        {!ownerClaimed && !user && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-amber-200">
               <Shield className="w-4 h-4 text-amber-400 shrink-0" />
