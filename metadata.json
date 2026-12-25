@@ -1,0 +1,6 @@
+{
+  "name": "Playbet",
+  "description": "Mobile-first sports betting and provably fair instant casino web application with Vodafone Cash wallet management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

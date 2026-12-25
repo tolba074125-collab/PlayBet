@@ -1,0 +1,708 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --pb-bg: #0f1923;
+  --pb-surface: #1e2b37;
+  --pb-surface-2: #16222d;
+  --pb-border: #2b3c4d;
+  --pb-accent: #10b981;
+  --pb-accent-hover: #059669;
+  --pb-accent-ink: #052218;
+  --pb-danger: #ef4444;
+  --pb-warn: #f59e0b;
+  --pb-text: #f8fafc;
+  --pb-muted: #94a3b8;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--pb-bg);
+    color: var(--pb-text);
+    font-family: "Manrope", "Cairo", system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.005em;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  html[dir="rtl"] body {
+    font-family: "Cairo", "Manrope", system-ui, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Outfit", "Cairo", system-ui, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Custom subtle dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--pb-bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2b3c4d;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3d5268;
+  }
+
+  /* Clean range input styling for Dice game */
+  input[type="range"].pb-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 10px;
+    border-radius: 9999px;
+    background: #16222d;
+    outline: none;
+  }
+  input[type="range"].pb-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 3px solid var(--pb-accent);
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  input[type="range"].pb-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.08);
+  }
+  input[type="range"].pb-slider::-moz-range-thumb {
+    width: 26px;
+    height: 26px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 3px solid var(--pb-accent);
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes pb-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pb-flip-spin {
+  0% {
+    transform: rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: rotateY(540deg) scale(1.12);
+  }
+  100% {
+    transform: rotateY(1080deg) scale(1);
+  }
+}
+
+@keyframes pb-pulse-soft {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes bh-reel-scroll {
+  0% {
+    transform: translateY(-50%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+@keyframes bh-reel-bounce {
+  0% {
+    transform: translateY(-10px);
+  }
+  60% {
+    transform: translateY(4px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes bh-pop-in {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-pb-fade-up {
+  animation: pb-fade-up 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-pb-flip {
+  animation: pb-flip-spin 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-bh-reel-scroll {
+  animation: bh-reel-scroll 260ms linear infinite;
+  will-change: transform;
+}
+
+.animate-bh-reel-bounce {
+  animation: bh-reel-bounce 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-bh-pop {
+  animation: bh-pop-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bh-anticipation {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes bh-wedge-glow {
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
+}
+
+@keyframes bh-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pb-card-in {
+  0% { transform: perspective(600px) rotateY(90deg) scale(0.85); opacity: 0; }
+  65% { transform: perspective(600px) rotateY(-8deg) scale(1.03); opacity: 1; }
+  100% { transform: perspective(600px) rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes pb-ball-pop {
+  0% { transform: scale(0.35); opacity: 0; }
+  65% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes pb-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes pb-shine {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+
+.animate-bh-anticipation {
+  animation: bh-anticipation 420ms ease-in-out infinite;
+}
+
+.animate-bh-wedge-glow {
+  animation: bh-wedge-glow 550ms ease-in-out infinite;
+}
+
+.animate-bh-sunburst {
+  animation: bh-spin-slow 12s linear infinite;
+  will-change: transform;
+}
+
+.animate-pb-card-in {
+  animation: pb-card-in 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pb-ball-pop {
+  animation: pb-ball-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pb-float {
+  animation: pb-float 3s ease-in-out infinite;
+}
+
+/* Brick House Bonanza sculpted 3D Straw / Wood / Brick stationary frames */
+.bh-frame-brick {
+  border: 3px solid transparent;
+  background-image:
+    linear-gradient(180deg, rgba(185, 28, 28, 0.24), rgba(69, 10, 10, 0.16)),
+    repeating-linear-gradient(
+      0deg,
+      #ef4444 0px,
+      #b91c1c 5px,
+      #fed7aa 5px,
+      #fed7aa 6.5px
+    );
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 215, 170, 0.7),
+    inset 0 0 22px rgba(248, 113, 113, 0.55),
+    0 0 18px rgba(239, 68, 68, 0.65),
+    0 0 32px rgba(251, 146, 60, 0.35);
+}
+
+.bh-frame-wood {
+  border: 3px solid #f59e0b;
+  background:
+    linear-gradient(135deg, rgba(254, 243, 199, 0.16) 0%, rgba(217, 119, 6, 0.16) 45%, rgba(120, 53, 15, 0.18) 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(253, 230, 138, 0.85),
+    inset 0 0 22px rgba(245, 158, 11, 0.5),
+    0 0 16px rgba(245, 158, 11, 0.55);
+}
+
+.bh-frame-straw {
+  border: 2.5px dashed #fef08a;
+  background:
+    linear-gradient(180deg, rgba(254, 240, 138, 0.18), rgba(202, 138, 4, 0.1));
+  box-shadow:
+    inset 0 0 16px rgba(254, 240, 138, 0.55),
+    0 0 14px rgba(250, 204, 21, 0.5);
+}
+
+.bh-brick-header-wall {
+  background-color: #9a3412;
+  background-image:
+    linear-gradient(335deg, #c2410c 23px, transparent 23px),
+    linear-gradient(155deg, #ea580c 23px, transparent 23px),
+    linear-gradient(335deg, #9a3412 23px, transparent 23px),
+    linear-gradient(155deg, #b45309 23px, transparent 23px);
+  background-size: 58px 28px;
+  background-position: 0px 2px, 4px 16px, 29px 16px, 34px 2px;
+}
+
+@keyframes bh-aura-pulse {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes bh-bulb-chase {
+  0%, 100% {
+    opacity: 0.28;
+    transform: translate(-50%, -50%) scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.22);
+  }
+}
+
+@keyframes bh-flapper-tick {
+  0% { transform: translateX(-50%) rotate(0deg); }
+  28% { transform: translateX(-50%) rotate(-26deg); }
+  62% { transform: translateX(-50%) rotate(10deg); }
+  100% { transform: translateX(-50%) rotate(0deg); }
+}
+
+@keyframes bh-frame-upgrade {
+  0% {
+    transform: scale(1) translateZ(0);
+    opacity: 0.85;
+  }
+  30% {
+    transform: scale(1.1) translateZ(0);
+    opacity: 1;
+  }
+  62% {
+    transform: scale(0.98) translateZ(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateZ(0);
+    opacity: 1;
+  }
+}
+
+@keyframes bh-shockwave {
+  0% {
+    transform: scale(0.45);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+@keyframes bh-bokeh-drift {
+  0% {
+    transform: translateY(0px) translateX(0px) scale(0.8);
+    opacity: 0;
+  }
+  22% { opacity: 0.78; }
+  80% { opacity: 0.55; }
+  100% {
+    transform: translateY(-120px) translateX(22px) scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes bh-win-float {
+  0% {
+    transform: translateY(14px) scale(0.68);
+    opacity: 0;
+  }
+  22% {
+    transform: translateY(-6px) scale(1.16);
+    opacity: 1;
+  }
+  72% {
+    transform: translateY(-18px) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-42px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes bh-house-burst {
+  0% {
+    transform: scale(0.38) rotate(-8deg) translateZ(0);
+    opacity: 0;
+  }
+  52% {
+    transform: scale(1.12) rotate(2deg) translateZ(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg) translateZ(0);
+    opacity: 1;
+  }
+}
+
+@keyframes bh-reel-slam {
+  0% {
+    transform: translate3d(0, -34px, 0) scaleY(1.055);
+  }
+  48% {
+    transform: translate3d(0, 7px, 0) scaleY(0.968);
+  }
+  74% {
+    transform: translate3d(0, -2.5px, 0) scaleY(1.012);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+@keyframes bh-icon-drop {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(0, -14px, 0) scale(0.92);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(1.045);
+  }
+  80% {
+    transform: translate3d(0, -1px, 0) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes bh-land-sheen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -100%, 0);
+  }
+  30% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 120%, 0);
+  }
+}
+
+@keyframes bh-cabinet-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-4px, 2px, 0); }
+  30% { transform: translate3d(4px, -2px, 0); }
+  45% { transform: translate3d(-3px, -1px, 0); }
+  60% { transform: translate3d(3px, 2px, 0); }
+  75% { transform: translate3d(-2px, 0, 0); }
+  90% { transform: translate3d(1px, -1px, 0); }
+}
+
+@keyframes bh-shimmer-sweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  65%, 100% { transform: translateX(260%) skewX(-22deg); }
+}
+
+@keyframes bh-symbol-breathe {
+  0%, 100% {
+    transform: scale(1) translateZ(0);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.055) translateZ(0);
+    opacity: 1;
+  }
+}
+
+@keyframes bh-scatter-flash {
+  0% { transform: scale(1); opacity: 0.9; }
+  45% { transform: scale(1.24); opacity: 1; }
+  100% { transform: scale(1); opacity: 0.9; }
+}
+
+@keyframes bh-coin-burst {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg);
+    opacity: 1;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--bh-tx, 80px), var(--bh-ty, -120px), 0) scale(1.08) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bh-wind-gust {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  25% { opacity: 0.95; }
+  75% { opacity: 0.7; }
+  100% {
+    transform: translateX(130%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bh-float-tag {
+  0% {
+    transform: translate(-50%, 6px) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    transform: translate(-50%, -8px) scale(1.08);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(-50%, -22px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -34px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes bh-spin-ring {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bh-flash-fade {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+.animate-bh-aura {
+  animation: bh-aura-pulse 2.4s ease-in-out infinite;
+}
+
+.animate-bh-aura-fast {
+  animation: bh-aura-pulse 0.52s ease-in-out infinite;
+}
+
+.animate-bh-bulb {
+  animation: bh-bulb-chase 0.95s ease-in-out infinite;
+}
+
+.animate-bh-bulb-fast {
+  animation: bh-bulb-chase 0.22s ease-in-out infinite;
+}
+
+.animate-bh-flapper {
+  animation: bh-flapper-tick 130ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-bh-frame-upgrade {
+  animation: bh-frame-upgrade 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-bh-shockwave {
+  animation: bh-shockwave 580ms ease-out forwards;
+}
+
+.animate-bh-bokeh {
+  animation: bh-bokeh-drift 6.5s ease-in-out infinite;
+}
+
+.animate-bh-win-float {
+  animation: bh-win-float 1150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bh-house-burst {
+  animation: bh-house-burst 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-bh-reel-slam {
+  animation: bh-reel-slam 360ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.animate-bh-icon-drop {
+  animation: bh-icon-drop 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-bh-land-sheen {
+  animation: bh-land-sheen 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-bh-shake {
+  animation: bh-cabinet-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.animate-bh-shimmer {
+  animation: bh-shimmer-sweep 3.2s ease-in-out infinite;
+}
+
+.animate-bh-breathe {
+  animation: bh-symbol-breathe 2.4s ease-in-out infinite;
+}
+
+.animate-bh-scatter-flash {
+  animation: bh-scatter-flash 650ms ease-in-out infinite;
+}
+
+.animate-bh-coin {
+  animation: bh-coin-burst 950ms cubic-bezier(0.16, 0.88, 0.32, 1) forwards;
+}
+
+.animate-bh-wind-gust {
+  animation: bh-wind-gust 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bh-float-tag {
+  animation: bh-float-tag 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bh-spin-ring {
+  animation: bh-spin-ring 3.6s linear infinite;
+  will-change: transform;
+}
+
+.animate-bh-flash {
+  animation: bh-flash-fade 420ms ease-out forwards;
+}
+
+@keyframes bh-wheel-drop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -170px, 0) scale(0.78);
+  }
+  56% {
+    opacity: 1;
+    transform: translate3d(0, 16px, 0) scale(1.04);
+  }
+  78% {
+    transform: translate3d(0, -6px, 0) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-bh-wheel-drop {
+  animation: bh-wheel-drop 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pb-fade-up,
+  .animate-pb-flip,
+  .animate-bh-reel-scroll,
+  .animate-bh-reel-bounce,
+  .animate-bh-reel-slam,
+  .animate-bh-pop,
+  .animate-bh-anticipation,
+  .animate-bh-wedge-glow,
+  .animate-bh-sunburst,
+  .animate-pb-card-in,
+  .animate-pb-ball-pop,
+  .animate-pb-float,
+  .animate-bh-aura,
+  .animate-bh-aura-fast,
+  .animate-bh-bulb,
+  .animate-bh-bulb-fast,
+  .animate-bh-flapper,
+  .animate-bh-frame-upgrade,
+  .animate-bh-shockwave,
+  .animate-bh-bokeh,
+  .animate-bh-win-float,
+  .animate-bh-house-burst,
+  .animate-bh-shake,
+  .animate-bh-shimmer,
+  .animate-bh-breathe,
+  .animate-bh-scatter-flash,
+  .animate-bh-coin,
+  .animate-bh-wind-gust,
+  .animate-bh-float-tag,
+  .animate-bh-spin-ring,
+  .animate-bh-flash,
+  .animate-bh-wheel-drop,
+  .animate-bh-icon-drop,
+  .animate-bh-land-sheen {
+    animation: none !important;
+    transition: none !important;
+  }
+}

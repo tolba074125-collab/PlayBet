@@ -1,0 +1,277 @@
+{
+  "config": {
+    "brandName": "Playbet",
+    "brandTagline": "Sportsbook & Instant Casino",
+    "accentColor": "#10B981",
+    "bgColor": "#0F1923",
+    "cardColor": "#1E2B37",
+    "vodafoneCashNumber": "01091032654",
+    "vodafoneCashName": "Playbet Treasury",
+    "minDepositEgp": 50,
+    "minWithdrawEgp": 100,
+    "promoBanner": {
+      "enabled": true,
+      "kicker": "Vodafone Cash Instant Wallet",
+      "title": "Live Football & 60/40 Provably Fair Originals",
+      "subtitle": "Deposit directly via Vodafone Cash, back Premier League & Egyptian Premier League odds, or play instant arcade originals.",
+      "ctaLabel": "Explore Casino",
+      "kickerAr": "محفظة فودافون كاش الفورية",
+      "titleAr": "مباريات مباشرة وألعاب أصلية عادلة 60/40",
+      "subtitleAr": "أودع عبر فودافون كاش، راهن على الدوري الإنجليزي والمصري، أو العب ألعاب الكازينو الفورية."
+    },
+    "games": {
+      "crash": {
+        "enabled": true,
+        "winRate": 40,
+        "minBet": 10,
+        "maxBet": 10000
+      },
+      "mines": {
+        "enabled": true,
+        "winRate": 40,
+        "minBet": 10,
+        "maxBet": 10000
+      },
+      "dice": {
+        "enabled": true,
+        "winRate": 40,
+        "minBet": 10,
+        "maxBet": 10000
+      },
+      "wheel": {
+        "enabled": true,
+        "winRate": 40,
+        "minBet": 10,
+        "maxBet": 10000
+      }
+    }
+  },
+  "users": [
+    {
+      "id": "a7f91d11-fba7-4705-9650-487574a7bca6",
+      "playerId": "PB-000001",
+      "identifier": "tolba0742@gmail.com",
+      "displayName": "Owner",
+      "phone": "01000000000",
+      "role": "owner",
+      "balanceEgp": 5000,
+      "passwordSalt": "3c769f7a11e8d2744180f82f1b739a30",
+      "passwordHash": "e784c73043417ddc61042b391a09b4f10f4f1eb0ce7c664a0836e3285194096ed7f422abf8764403ed77b46c8aa60e42ff9c78781aec16271c192600a2de63e4",
+      "language": "en",
+      "createdAt": "2026-12-24T16:22:35.868Z"
+    },
+    {
+      "id": "49b722b6-f15d-4b89-8732-473ebeb9ff1a",
+      "playerId": "PB-740467",
+      "identifier": "tolba074125@gmail.com",
+      "displayName": "Ahmed",
+      "phone": "074125",
+      "role": "player",
+      "balanceEgp": 250,
+      "passwordSalt": "e00280ed835fdd975231868049e65f32",
+      "passwordHash": "a39e372ef8ea5d0714620701e42269e9b630f4e47cd9df45797a35c16df0481c296b47227de512cde92118eb54caedc31af92f20754bebe3d542062094e75dd7",
+      "language": "en",
+      "createdAt": "2026-12-24T16:44:57.778Z"
+    }
+  ],
+  "walletRequests": [],
+  "transactions": [
+    {
+      "id": "tx_8029d8f7067d",
+      "userId": "49b722b6-f15d-4b89-8732-473ebeb9ff1a",
+      "type": "deposit",
+      "amountEgp": 250,
+      "balanceAfterEgp": 250,
+      "status": "Completed",
+      "title": "Welcome Play Credit",
+      "meta": "Starter Balance",
+      "createdAt": "2026-12-24T16:44:57.779Z"
+    }
+  ],
+  "fairnessLogs": [],
+  "activeCrashRounds": [],
+  "activeMinesRounds": [],
+  "sportsBets": [],
+  "matches": [
+    {
+      "id": "m-epl-1",
+      "league": "Egyptian Premier League",
+      "leagueAr": "الدوري المصري الممتاز",
+      "homeTeam": "Al Ahly",
+      "awayTeam": "Zamalek",
+      "homeShort": "AHL",
+      "awayShort": "ZAM",
+      "isLive": true,
+      "minute": 83,
+      "homeScore": 1,
+      "awayScore": 1,
+      "kickoff": "Live · Cairo Stadium",
+      "odds": {
+        "home": 2.05,
+        "draw": 3.15,
+        "away": 3.65,
+        "over25": 1.88,
+        "under25": 1.92,
+        "bttsYes": 1.62,
+        "bttsNo": 2.25
+      }
+    },
+    {
+      "id": "m-epl-2",
+      "league": "Egyptian Premier League",
+      "leagueAr": "الدوري المصري الممتاز",
+      "homeTeam": "Pyramids FC",
+      "awayTeam": "Al Masry",
+      "homeShort": "PYR",
+      "awayShort": "MAS",
+      "isLive": false,
+      "homeScore": 0,
+      "awayScore": 0,
+      "kickoff": "Today · 21:00",
+      "odds": {
+        "home": 1.72,
+        "draw": 3.55,
+        "away": 4.9,
+        "over25": 1.95,
+        "under25": 1.85,
+        "bttsYes": 1.9,
+        "bttsNo": 1.88
+      }
+    },
+    {
+      "id": "m-pl-1",
+      "league": "Premier League",
+      "leagueAr": "الدوري الإنجليزي الممتاز",
+      "homeTeam": "Arsenal",
+      "awayTeam": "Manchester City",
+      "homeShort": "ARS",
+      "awayShort": "MCI",
+      "isLive": true,
+      "minute": 59,
+      "homeScore": 1,
+      "awayScore": 0,
+      "kickoff": "Live · Emirates",
+      "odds": {
+        "home": 2.28,
+        "draw": 3.4,
+        "away": 2.95,
+        "over25": 1.78,
+        "under25": 2.05,
+        "bttsYes": 1.68,
+        "bttsNo": 2.15
+      }
+    },
+    {
+      "id": "m-pl-2",
+      "league": "Premier League",
+      "leagueAr": "الدوري الإنجليزي الممتاز",
+      "homeTeam": "Liverpool",
+      "awayTeam": "Chelsea",
+      "homeShort": "LIV",
+      "awayShort": "CHE",
+      "isLive": false,
+      "homeScore": 0,
+      "awayScore": 0,
+      "kickoff": "Today · 22:30",
+      "odds": {
+        "home": 1.64,
+        "draw": 4.1,
+        "away": 4.85,
+        "over25": 1.6,
+        "under25": 2.32,
+        "bttsYes": 1.65,
+        "bttsNo": 2.2
+      }
+    },
+    {
+      "id": "m-ll-1",
+      "league": "La Liga",
+      "leagueAr": "الدوري الإسباني",
+      "homeTeam": "Real Madrid",
+      "awayTeam": "Barcelona",
+      "homeShort": "RMA",
+      "awayShort": "BAR",
+      "isLive": true,
+      "minute": 16,
+      "homeScore": 2,
+      "awayScore": 1,
+      "kickoff": "Live · Bernabéu",
+      "odds": {
+        "home": 1.58,
+        "draw": 4.2,
+        "away": 5.1,
+        "over25": 1.38,
+        "under25": 3.05,
+        "bttsYes": 1.42,
+        "bttsNo": 2.8
+      }
+    },
+    {
+      "id": "m-ll-2",
+      "league": "La Liga",
+      "leagueAr": "الدوري الإسباني",
+      "homeTeam": "Atletico Madrid",
+      "awayTeam": "Sevilla",
+      "homeShort": "ATM",
+      "awayShort": "SEV",
+      "isLive": false,
+      "homeScore": 0,
+      "awayScore": 0,
+      "kickoff": "Tomorrow · 19:30",
+      "odds": {
+        "home": 1.54,
+        "draw": 3.95,
+        "away": 6.2,
+        "over25": 2.02,
+        "under25": 1.8,
+        "bttsYes": 2.08,
+        "bttsNo": 1.74
+      }
+    },
+    {
+      "id": "m-ucl-1",
+      "league": "Champions League",
+      "leagueAr": "دوري أبطال أوروبا",
+      "homeTeam": "Bayern Munich",
+      "awayTeam": "Paris SG",
+      "homeShort": "BAY",
+      "awayShort": "PSG",
+      "isLive": false,
+      "homeScore": 0,
+      "awayScore": 0,
+      "kickoff": "Tomorrow · 22:00",
+      "odds": {
+        "home": 1.92,
+        "draw": 3.8,
+        "away": 3.55,
+        "over25": 1.55,
+        "under25": 2.45,
+        "bttsYes": 1.52,
+        "bttsNo": 2.48
+      }
+    },
+    {
+      "id": "m-ucl-2",
+      "league": "Champions League",
+      "leagueAr": "دوري أبطال أوروبا",
+      "homeTeam": "Inter Milan",
+      "awayTeam": "AC Milan",
+      "homeShort": "INT",
+      "awayShort": "ACM",
+      "isLive": false,
+      "homeScore": 0,
+      "awayScore": 0,
+      "kickoff": "Thu · 22:00",
+      "odds": {
+        "home": 2.1,
+        "draw": 3.3,
+        "away": 3.45,
+        "over25": 1.94,
+        "under25": 1.86,
+        "bttsYes": 1.82,
+        "bttsNo": 1.98
+      }
+    }
+  ],
+  "nonceCounter": 1000
+}
