@@ -12,10 +12,11 @@ import {
   Sparkles,
   Trophy,
   UserPlus,
-  Wallet,
   X,
 } from 'lucide-react';
 import { apiRequest, formatEgp, setAuthToken } from './lib/api';
+import { GAME_COVERS, HERO_STADIUM_BANNER } from './lib/gameCovers';
+import { formatCountdownShort } from './lib/sportsFeed';
 import { t } from './lib/i18n';
 import type {
   AppConfig,
@@ -24,6 +25,7 @@ import type {
   GameKey,
   Lang,
   NavTab,
+  OwnerStats,
   PublicUser,
   SportMatch,
   SportsBetRecord,
@@ -31,13 +33,15 @@ import type {
 } from './types';
 import { AuthModal } from './components/AuthModal';
 import { BetSlipDrawer } from './components/BetSlipDrawer';
+import { PlaybetLogo } from './components/PlaybetLogo';
+import { TeamBadge } from './components/TeamBadge';
 import { CasinoView } from './components/CasinoView';
+import { DepositModal } from './components/DepositModal';
 import { FairnessModal } from './components/FairnessModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SettingsView } from './components/SettingsView';
 import { SportsView } from './components/SportsView';
-import { WalletView } from './components/WalletView';
 
 const DEFAULT_CONFIG: AppConfig = {
   brandName: 'Playbet',
@@ -45,21 +49,21 @@ const DEFAULT_CONFIG: AppConfig = {
   accentColor: '#10B981',
   bgColor: '#0F1923',
   cardColor: '#1E2B37',
-  vodafoneCashNumber: '01091032654',
+  vodafoneCashNumber: '010000000',
   vodafoneCashName: 'Playbet Treasury',
   minDepositEgp: 50,
   minWithdrawEgp: 100,
   promoBanner: {
     enabled: true,
-    kicker: 'Vodafone Cash Instant Wallet',
-    title: 'Live Football & 60/40 Provably Fair Originals',
+    kicker: 'Pre-Match Football · Vodafone Cash',
+    title: 'Real European Fixtures & Instant Originals',
     subtitle:
-      'Deposit directly via Vodafone Cash, back Premier League & Egyptian Premier League odds, or play instant arcade originals.',
+      'Back upcoming Premier League, La Liga, Serie A, Bundesliga & Ligue 1 pre-match odds or play instant arcade originals.',
     ctaLabel: 'Explore Casino',
-    kickerAr: 'محفظة فودافون كاش الفورية',
-    titleAr: 'مباريات مباشرة وألعاب أصلية عادلة 60/40',
+    kickerAr: 'مباريات حقيقية قبل الانطلاق · فودافون كاش',
+    titleAr: 'مباريات أوروبا الحقيقية وألعاب أصلية فورية',
     subtitleAr:
-      'أودع عبر فودافون كاش، راهن على الدوري الإنجليزي والمصري، أو العب ألعاب الكازينو الفورية.',
+      'راهن قبل المباراة على الدوري الإنجليزي والإسباني والإيطالي والألماني والفرنسي أو العب ألعاب الكازينو الفورية.',
   },
   games: {
     crash: { enabled: true, winRate: 40, minBet: 10, maxBet: 10000 },
@@ -78,14 +82,26 @@ export default function App() {
   const [activeGame, setActiveGame] = useState<GameKey | null>(null);
 
   const [matches, setMatches] = useState<SportMatch[]>([]);
+  const [matchesLoading, setMatchesLoading] = useState(false);
+  const [matchesSource, setMatchesSource] = useState<'live' | 'fallback'>('live');
+  const [matchesFetchedAt, setMatchesFetchedAt] = useState<string | null>(null);
+  const [sportsView, setSportsView] = useState<'matches' | 'slips'>('matches');
   const [slipLegs, setSlipLegs] = useState<BetSlipLeg[]>([]);
   const [myBets, setMyBets] = useState<SportsBetRecord[]>([]);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [fairnessHistory, setFairnessHistory] = useState<FairnessLog[]>([]);
+  const [pendingWalletCount, setPendingWalletCount] = useState(0);
 
   const [authModal, setAuthModal] = useState<{ open: boolean; mode: 'login' | 'register' }>({
     open: false,
     mode: 'login',
+  });
+  const [depositModal, setDepositModal] = useState<{
+    open: boolean;
+    tab: 'deposit' | 'withdraw' | 'requests';
+  }>({
+    open: false,
+    tab: 'deposit',
   });
   const [ownerSetupOpen, setOwnerSetupOpen] = useState(false);
   const [fairnessModal, setFairnessModal] = useState<{
@@ -130,19 +146,73 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (user?.role !== 'owner') {
+      setPendingWalletCount(0);
+      return;
+    }
+    let active = true;
+    async function pollOwnerQueue() {
+      try {
+        const res = await apiRequest<{ stats: OwnerStats }>('/api/owner/overview');
+        if (!active) return;
+        setPendingWalletCount(
+          (res.stats?.pendingDepositsCount || 0) + (res.stats?.pendingWithdrawalsCount || 0)
+        );
+      } catch {
+        // ignore transient poll error
+      }
+    }
+    void pollOwnerQueue();
+    const timer = window.setInterval(() => {
+      void pollOwnerQueue();
+    }, 8000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [user?.id, user?.role]);
+
+  async function refreshMatches(forceRefresh = false) {
+    setMatchesLoading(true);
+    try {
+      const matchesRes = await apiRequest<{
+        matches: SportMatch[];
+        source?: 'live' | 'fallback';
+        fetchedAt?: string;
+      }>(`/api/sports/matches${forceRefresh ? '?refresh=1' : ''}`);
+      setMatches(matchesRes.matches);
+      if (matchesRes.source) setMatchesSource(matchesRes.source);
+      if (matchesRes.fetchedAt) setMatchesFetchedAt(matchesRes.fetchedAt);
+    } catch {
+      // keep existing fixtures on transient network failure
+    } finally {
+      setMatchesLoading(false);
+    }
+  }
+
+  useEffect(() => {
     let active = true;
     async function boot() {
+      setMatchesLoading(true);
       try {
         const [cfgRes, matchesRes] = await Promise.all([
           apiRequest<{ config: AppConfig; ownerClaimed: boolean }>('/api/config'),
-          apiRequest<{ matches: SportMatch[] }>('/api/sports/matches'),
+          apiRequest<{
+            matches: SportMatch[];
+            source?: 'live' | 'fallback';
+            fetchedAt?: string;
+          }>('/api/sports/matches'),
         ]);
         if (!active) return;
         setConfig(cfgRes.config);
         setOwnerClaimed(cfgRes.ownerClaimed);
         setMatches(matchesRes.matches);
+        if (matchesRes.source) setMatchesSource(matchesRes.source);
+        if (matchesRes.fetchedAt) setMatchesFetchedAt(matchesRes.fetchedAt);
       } catch {
         // ignore boot config fallback
+      } finally {
+        if (active) setMatchesLoading(false);
       }
 
       try {
@@ -239,9 +309,12 @@ export default function App() {
     { id: 'home', label: t(lang, 'home'), icon: Home },
     { id: 'sports', label: t(lang, 'sports'), icon: Trophy },
     { id: 'casino', label: t(lang, 'casino'), icon: Dices },
-    { id: 'wallet', label: t(lang, 'wallet'), icon: Wallet },
     { id: 'settings', label: t(lang, 'settings'), icon: Settings },
   ];
+
+  function openDeposit(tabKind: 'deposit' | 'withdraw' | 'requests' = 'deposit') {
+    setDepositModal({ open: true, tab: tabKind });
+  }
 
   return (
     <div
@@ -251,29 +324,16 @@ export default function App() {
       {/* Top Header */}
       <header className="sticky top-0 z-30 border-b border-[#2B3C4D] bg-[#0F1923]/92 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-4 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setTab('home');
                 setActiveGame(null);
               }}
-              className="flex items-center gap-2.5 text-start cursor-pointer shrink-0"
+              className="flex items-center cursor-pointer shrink-0 hover:brightness-110 transition-all active:scale-[0.98]"
             >
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-[#052218] font-display font-black text-lg shadow-lg"
-                style={{ backgroundColor: 'var(--pb-accent)' }}
-              >
-                P
-              </div>
-              <div className="leading-tight">
-                <div className="font-display font-extrabold text-base tracking-tight text-white">
-                  {config.brandName}
-                </div>
-                <div className="hidden sm:block text-[10px] text-slate-400">
-                  {config.brandTagline}
-                </div>
-              </div>
+              <PlaybetLogo brandName={config.brandName} tagline={config.brandTagline} size="md" compactMobile={Boolean(user)} />
             </button>
 
             <nav className="hidden md:flex items-center gap-1">
@@ -302,35 +362,35 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 justify-end">
             <PWAInstallButton lang={lang} variant="header" />
 
             <button
               type="button"
               onClick={() => void handleChangeLang(lang === 'en' ? 'ar' : 'en')}
               aria-label="Toggle language"
-              className="h-9 px-2.5 rounded-xl bg-[#1E2B37] border border-[#2B3C4D] text-xs font-semibold text-slate-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-2 sm:px-2.5 rounded-xl bg-[#1E2B37] border border-[#2B3C4D] text-[11px] sm:text-xs font-semibold text-slate-200 hover:text-white flex items-center gap-1 sm:gap-1.5 cursor-pointer shrink-0"
             >
-              <Languages className="w-3.5 h-3.5 text-emerald-400" />
+              <Languages className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span>{lang === 'en' ? 'AR' : 'EN'}</span>
             </button>
 
             {user ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <button
                   type="button"
-                  onClick={() => setTab('wallet')}
-                  className="h-9 px-3 rounded-xl bg-[#1E2B37] border border-[#2B3C4D] hover:border-emerald-500/50 flex items-center gap-2 cursor-pointer"
+                  onClick={() => openDeposit('deposit')}
+                  title={lang === 'ar' ? 'إيداع فوري' : 'Deposit & Cashier'}
+                  className="group h-9 sm:h-10 ps-2.5 sm:ps-3 pe-1 sm:pe-1.5 rounded-xl bg-[#16222D]/95 border border-[#2B3C4D] hover:border-emerald-400/65 flex items-center gap-1.5 sm:gap-2.5 cursor-pointer transition-all shadow-md hover:shadow-[0_0_20px_rgba(16,185,129,0.2)] min-w-0"
                 >
-                  <span className="font-mono-num text-xs sm:text-sm font-bold text-white">
+                  <span className="font-mono-num text-[11px] sm:text-sm font-bold text-white truncate">
                     {formatEgp(user.balanceEgp)}{' '}
-                    <span className="text-[10px] text-emerald-400">{t(lang, 'egp')}</span>
+                    <span className="text-[9px] sm:text-[10px] text-emerald-400">{t(lang, 'egp')}</span>
                   </span>
                   <span
-                    className="w-5 h-5 rounded-md flex items-center justify-center text-[#052218]"
-                    style={{ backgroundColor: 'var(--pb-accent)' }}
+                    className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-emerald-500 flex items-center justify-center text-[#052218] pb-plus-aura shrink-0"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3]" />
                   </span>
                 </button>
                 {user.role === 'owner' && (
@@ -338,15 +398,20 @@ export default function App() {
                     type="button"
                     onClick={() => setTab('settings')}
                     title="Owner Panel"
-                    className="hidden sm:inline-flex h-9 px-2.5 rounded-xl bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-bold items-center gap-1 cursor-pointer"
+                    className="relative inline-flex h-9 sm:h-10 px-2 sm:px-2.5 rounded-xl bg-amber-400/15 border border-amber-400/35 hover:border-amber-300 text-amber-300 text-xs font-bold items-center gap-1.5 cursor-pointer transition-colors shrink-0"
                   >
-                    <Shield className="w-3.5 h-3.5" />
-                    Owner
+                    <Shield className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Owner</span>
+                    {pendingWalletCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-amber-950 font-mono-num text-[10px] leading-none font-extrabold">
+                        {pendingWalletCount}
+                      </span>
+                    )}
                   </button>
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setAuthModal({ open: true, mode: 'login' })}
@@ -372,6 +437,26 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
+        {user?.role === 'owner' && pendingWalletCount > 0 && tab !== 'settings' && (
+          <button
+            type="button"
+            onClick={() => setTab('settings')}
+            className="w-full rounded-2xl bg-amber-500/15 border border-amber-400/40 px-4 py-3 flex items-center justify-between gap-3 text-start cursor-pointer hover:bg-amber-500/20 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 text-xs font-semibold text-amber-200">
+              <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                {lang === 'ar'
+                  ? `لديك ${pendingWalletCount} طلب إيداع/سحب بانتظار المراجعة`
+                  : `${pendingWalletCount} pending deposit/withdrawal request(s) waiting for your approval`}
+              </span>
+            </div>
+            <span className="px-3 py-1 rounded-lg bg-amber-400 text-amber-950 text-xs font-bold shrink-0">
+              {lang === 'ar' ? 'فتح الطلبات' : 'Review'}
+            </span>
+          </button>
+        )}
+
         {!ownerClaimed && !user && (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-amber-200">
@@ -405,18 +490,25 @@ export default function App() {
             }}
             onOpenGame={openCasinoGame}
             onGoSports={() => setTab('sports')}
-            onGoWallet={() => setTab('wallet')}
+            onOpenDeposit={() => openDeposit('deposit')}
           />
         )}
 
         {tab === 'sports' && (
           <SportsView
             matches={matches}
+            matchesLoading={matchesLoading}
+            matchesSource={matchesSource}
+            matchesFetchedAt={matchesFetchedAt}
+            onRefreshMatches={() => void refreshMatches(true)}
             slipLegs={slipLegs}
             onToggleLeg={handleToggleLeg}
             myBets={myBets}
             lang={lang}
             user={user}
+            initialView={sportsView}
+            onViewChange={setSportsView}
+            onNeedAuth={() => setAuthModal({ open: true, mode: 'login' })}
             onSettled={(updatedUser, settledBet) => {
               setUser(updatedUser);
               setMyBets((prev) => prev.map((b) => (b.id === settledBet.id ? settledBet : b)));
@@ -432,23 +524,12 @@ export default function App() {
             activeGame={activeGame}
             onSelectGame={setActiveGame}
             onNeedAuth={() => setAuthModal({ open: true, mode: 'login' })}
+            onOpenDeposit={() => openDeposit('deposit')}
             onBalanceUpdate={handleBalanceUpdate}
+            fairnessHistory={fairnessHistory}
             onOpenFairness={(title, winRate, log) =>
               setFairnessModal({ open: true, title, winRate, log })
             }
-          />
-        )}
-
-        {tab === 'wallet' && (
-          <WalletView
-            config={config}
-            lang={lang}
-            user={user}
-            onNeedAuth={() => setAuthModal({ open: true, mode: 'login' })}
-            onWalletSync={(updatedUser, txs) => {
-              setUser(updatedUser);
-              setTransactions(txs);
-            }}
           />
         )}
 
@@ -460,6 +541,7 @@ export default function App() {
             user={user}
             transactions={transactions}
             onNeedAuth={() => setAuthModal({ open: true, mode: 'login' })}
+            onOpenDeposit={() => openDeposit('deposit')}
             onUserUpdated={setUser}
             onConfigUpdated={setConfig}
             onLogout={() => void handleLogout()}
@@ -468,8 +550,8 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#2B3C4D] bg-[#0F1923]/95 backdrop-blur-md">
-        <div className="grid grid-cols-5 h-16">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#2B3C4D] bg-[#0F1923]/95 backdrop-blur-md pb-safe">
+        <div className="grid grid-cols-4 h-16">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -481,12 +563,20 @@ export default function App() {
                   setTab(item.id);
                   if (item.id !== 'casino') setActiveGame(null);
                 }}
-                className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer transition-colors ${
+                className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer transition-all ${
                   active ? 'text-emerald-400' : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                {active && (
+                  <span className="absolute top-0 inset-x-5 h-0.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.8)]" />
+                )}
+                <Icon className="w-[18px] h-[18px]" />
                 <span>{item.label}</span>
+                {item.id === 'settings' && user?.role === 'owner' && pendingWalletCount > 0 && (
+                  <span className="absolute top-1.5 end-5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-amber-950 font-mono-num text-[9px] font-extrabold flex items-center justify-center">
+                    {pendingWalletCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -502,9 +592,28 @@ export default function App() {
         lang={lang}
         user={user}
         onNeedAuth={() => setAuthModal({ open: true, mode: 'login' })}
+        onOpenDeposit={() => openDeposit('deposit')}
+        onViewMySlips={() => {
+          setSportsView('slips');
+          setTab('sports');
+        }}
         onBetPlaced={(updatedUser, newBet) => {
           setUser(updatedUser);
           setMyBets((prev) => [newBet, ...prev]);
+        }}
+      />
+
+      <DepositModal
+        open={depositModal.open}
+        onClose={() => setDepositModal((prev) => ({ ...prev, open: false }))}
+        initialTab={depositModal.tab}
+        config={config}
+        lang={lang}
+        user={user}
+        onNeedAuth={() => setAuthModal({ open: true, mode: 'login' })}
+        onWalletSync={(updatedUser, txs) => {
+          setUser(updatedUser);
+          setTransactions(txs);
         }}
       />
 
@@ -555,7 +664,7 @@ interface HomeViewProps {
   onGoCasino: () => void;
   onOpenGame: (game: GameKey) => void;
   onGoSports: () => void;
-  onGoWallet: () => void;
+  onOpenDeposit: () => void;
 }
 
 function HomeView({
@@ -567,7 +676,7 @@ function HomeView({
   onGoCasino,
   onOpenGame,
   onGoSports,
-  onGoWallet,
+  onOpenDeposit,
 }: HomeViewProps) {
   const spotlightGames: {
     key: GameKey;
@@ -580,29 +689,29 @@ function HomeView({
       key: 'brickhouse',
       titleEn: 'Brick House Bonanza',
       titleAr: 'بيت الطوب الذهبي',
-      tag: '5,000× Grand',
-      image: '/src/assets/images/game_brick_house_slot_1798110203638.jpg',
+      tag: 'Max 5,000×',
+      image: GAME_COVERS.brickhouse,
     },
     {
       key: 'crash',
       titleEn: 'Crash Aviator',
       titleAr: 'كراش أفياتور',
-      tag: '60/40 Fair',
-      image: '/src/assets/images/game_crash_jet_1798107792923.jpg',
+      tag: 'Max 50×',
+      image: GAME_COVERS.crash,
     },
     {
       key: 'mines',
       titleEn: 'Mines 5×5',
       titleAr: 'الألغام 5×5',
-      tag: '60/40 Fair',
-      image: '/src/assets/images/game_mines_gem_1798107794600.jpg',
+      tag: 'Max 250×',
+      image: GAME_COVERS.mines,
     },
     {
       key: 'plinko',
       titleEn: 'Plinko',
       titleAr: 'بلينكو',
-      tag: 'Up to 1000×',
-      image: '/src/assets/images/game_plinko_board_1798110204059.jpg',
+      tag: 'Max 1,000×',
+      image: GAME_COVERS.plinko,
     },
   ];
 
@@ -614,14 +723,15 @@ function HomeView({
     <div className="space-y-6 animate-pb-fade-up">
       {/* Hero Promo Banner */}
       {config.promoBanner.enabled && (
-        <section className="relative rounded-3xl overflow-hidden border border-[#2B3C4D] bg-[#16222D] min-h-[220px] sm:min-h-[250px] flex items-end shadow-2xl">
+        <section className="relative rounded-3xl overflow-hidden border border-emerald-500/25 bg-[#121D27] min-h-[225px] sm:min-h-[260px] flex items-end shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)]">
           <img
-            src="/src/assets/images/hero_stadium_banner_1798107792291.jpg"
+            src={HERO_STADIUM_BANNER}
             alt={config.brandName}
             referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover opacity-55"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#091119]/95 via-[#091119]/80 to-[#091119]/30" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#081018]/96 via-[#09131D]/82 to-[#09131D]/25" />
+          <div className="pointer-events-none absolute -bottom-16 -start-10 w-72 h-72 rounded-full bg-emerald-500/18 blur-3xl animate-pb-aura" />
           <div className="relative z-10 p-5 sm:p-8 max-w-2xl space-y-3">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
               <Sparkles className="w-3.5 h-3.5" />
@@ -637,7 +747,7 @@ function HomeView({
               <button
                 type="button"
                 onClick={onGoCasino}
-                className="h-11 px-5 rounded-xl text-xs sm:text-sm font-bold text-[#052218] flex items-center gap-2 cursor-pointer hover:brightness-110 transition-all"
+                className="h-11 px-5 rounded-xl text-xs sm:text-sm font-bold text-[#052218] flex items-center gap-2 cursor-pointer pb-plus-aura"
                 style={{ backgroundColor: 'var(--pb-accent)' }}
               >
                 <Gamepad2 className="w-4 h-4" />
@@ -645,11 +755,13 @@ function HomeView({
               </button>
               <button
                 type="button"
-                onClick={onGoWallet}
-                className="h-11 px-4 rounded-xl bg-[#1E2B37]/90 hover:bg-[#253645] border border-[#2B3C4D] text-xs sm:text-sm font-semibold text-white flex items-center gap-2 cursor-pointer"
+                onClick={onOpenDeposit}
+                className="h-11 px-4 rounded-xl bg-[#16232F]/90 hover:bg-[#1E2E3D] border border-emerald-500/35 text-xs sm:text-sm font-semibold text-white flex items-center gap-2 cursor-pointer transition-colors"
               >
-                <Wallet className="w-4 h-4 text-emerald-400" />
-                {lang === 'ar' ? 'فودافون كاش' : 'Vodafone Cash'}
+                <span className="w-5 h-5 rounded-md bg-emerald-500 text-[#052218] flex items-center justify-center">
+                  <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                </span>
+                {lang === 'ar' ? 'إيداع فودافون كاش' : 'Deposit · Vodafone Cash'}
               </button>
             </div>
           </div>
@@ -668,7 +780,7 @@ function HomeView({
             onClick={onGoCasino}
             className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
           >
-            {t(lang, 'viewAll')} (15)
+            {t(lang, 'viewAll')} (55)
           </button>
         </div>
 
@@ -678,7 +790,7 @@ function HomeView({
               key={g.key}
               type="button"
               onClick={() => onOpenGame(g.key)}
-              className="group relative aspect-[16/10] rounded-2xl overflow-hidden bg-[#16222D] border border-[#2B3C4D] hover:border-emerald-400/60 text-start cursor-pointer shadow-lg"
+              className="group pb-card-interactive relative aspect-[16/10] rounded-2xl overflow-hidden bg-[#16222D] border border-[#2B3C4D] hover:border-emerald-400/65 text-start cursor-pointer shadow-lg"
             >
               <img
                 src={g.image}
@@ -724,29 +836,32 @@ function HomeView({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-          {featuredMatches.map((m) => (
+          {featuredMatches.map((m) => {
+            const cd = formatCountdownShort(m.kickoffIso, m.hasExactTime, Date.now(), lang);
+            return (
             <div
               key={m.id}
-              className="rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-4 space-y-3"
+              className="rounded-2xl pb-glass-panel pb-card-interactive p-4 space-y-3"
             >
               <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span className="truncate">{lang === 'ar' ? m.leagueAr : m.league}</span>
-                {m.isLive ? (
-                  <span className="text-emerald-400 font-bold">LIVE {m.minute}&apos;</span>
-                ) : (
-                  <span>{m.kickoff}</span>
-                )}
+                <span className="truncate">
+                  {lang === 'ar' ? m.leagueAr : m.league}
+                  {m.round ? ` · ${m.round}` : ''}
+                </span>
+                <span className={`font-mono-num font-semibold whitespace-nowrap shrink-0 ${cd.urgent ? 'text-emerald-300' : 'text-amber-300'}`}>
+                  {cd.text}
+                </span>
               </div>
               <div className="flex items-center justify-between gap-2 text-sm font-bold text-white">
-                <span className="truncate">{m.homeTeam}</span>
-                {m.isLive ? (
-                  <span className="font-mono-num text-emerald-400 shrink-0">
-                    {m.homeScore} - {m.awayScore}
-                  </span>
-                ) : (
-                  <span className="text-xs text-slate-400 shrink-0">vs</span>
-                )}
-                <span className="truncate text-end">{m.awayTeam}</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <TeamBadge name={m.homeTeam} short={m.homeShort} color={m.homeColor} size="sm" />
+                  <span className="truncate">{m.homeTeam}</span>
+                </div>
+                <span className="text-[11px] text-slate-400 shrink-0 font-mono-num">vs</span>
+                <div className="flex items-center justify-end gap-2 min-w-0">
+                  <span className="truncate text-end">{m.awayTeam}</span>
+                  <TeamBadge name={m.awayTeam} short={m.awayShort} color={m.awayColor} size="sm" />
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {[
@@ -764,15 +879,18 @@ function HomeView({
                           matchId: m.id,
                           matchLabel: `${m.homeTeam} vs ${m.awayTeam}`,
                           league: m.league,
+                          leagueFile: m.leagueFile,
                           market: '1X2',
                           selection: opt.sel,
                           odds: opt.odds,
+                          kickoff: m.kickoff,
+                          kickoffIso: m.kickoffIso,
                         })
                       }
-                      className={`h-10 rounded-xl px-2 flex items-center justify-between text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[42px] rounded-xl px-2 flex items-center justify-between text-xs font-semibold transition-all active:scale-95 cursor-pointer ${
                         active
-                          ? 'bg-emerald-500 text-[#052218]'
-                          : 'bg-[#0F1923] border border-[#2B3C4D] text-slate-200 hover:border-emerald-500/40'
+                          ? 'bg-emerald-500 text-[#052218] shadow-[0_0_16px_rgba(16,185,129,0.35)]'
+                          : 'bg-[#0F1923] border border-[#2B3C4D] text-slate-200 hover:border-emerald-500/45'
                       }`}
                     >
                       <span className="truncate">{opt.label}</span>
@@ -782,7 +900,8 @@ function HomeView({
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
     </div>
@@ -802,7 +921,7 @@ function OwnerSetupModal({
 }) {
   const [identifier, setIdentifier] = useState('');
   const [displayName, setDisplayName] = useState('Playbet Owner');
-  const [vodafoneCashNumber, setVodafoneCashNumber] = useState(defaultVfNumber || '01091032654');
+  const [vodafoneCashNumber, setVodafoneCashNumber] = useState(defaultVfNumber || '010000000');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

@@ -799,3 +799,131 @@ export const BrickHouseSymbolArt = memo(function BrickHouseSymbolArt({ symbol }:
       );
   }
 });
+
+const HOUSE_ART_URL: Record<1 | 2 | 3, string> = {
+  1: '/src/assets/images/bh_house_straw_1798224868546.jpg',
+  2: '/src/assets/images/bh_house_wood_1798224871302.jpg',
+  3: '/src/assets/images/bh_house_brick_1798224871109.jpg',
+};
+
+const WOLF_INHALE_URL = '/src/assets/images/bh_wolf_inhale_1798224867885.jpg';
+const WOLF_BLOW_URL = '/src/assets/images/bh_wolf_blow_1798224869877.jpg';
+
+/** Glossy 3D fairytale cottage standing inside locked Free Spins frames (GPU-accelerated texture, zero SVG filter lag) */
+export const HouseMiniCottage = memo(function HouseMiniCottage({
+  tier,
+  className = 'w-full h-full',
+}: {
+  tier: 1 | 2 | 3;
+  className?: string;
+}) {
+  const glow =
+    tier === 1
+      ? 'ring-amber-300/70 shadow-[0_0_14px_rgba(251,191,36,0.42)]'
+      : tier === 2
+        ? 'ring-orange-400/75 shadow-[0_0_16px_rgba(249,115,22,0.48)]'
+        : 'ring-rose-400/85 shadow-[0_0_20px_rgba(239,68,68,0.58)]';
+
+  return (
+    <div className={`relative overflow-hidden rounded-xl ring-1 ${glow} ${className}`}>
+      <img
+        src={HOUSE_ART_URL[tier]}
+        alt={tier === 1 ? 'Straw House' : tier === 2 ? 'Wood House' : 'Brick House'}
+        draggable={false}
+        referrerPolicy="no-referrer"
+        className="w-full h-full object-cover scale-[1.12] select-none pointer-events-none"
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 48%, transparent 48%, rgba(0,0,0,0.45) 100%)',
+        }}
+      />
+    </div>
+  );
+});
+
+/** Photorealistic 3D Big Bad Wolf mascot — puffs cheeks massively on inhale & unleashes roaring gale blast */
+export const BigBadWolfActor = memo(function BigBadWolfActor({
+  mood = 'idle',
+  className = 'w-44 h-44',
+}: {
+  mood?: 'idle' | 'inhale' | 'blow';
+  className?: string;
+}) {
+  const puffed = mood === 'inhale';
+  const blowing = mood === 'blow';
+
+  return (
+    <div
+      className={`relative select-none pointer-events-none ${className}`}
+      style={{ overflow: 'visible' }}
+    >
+      {/* Dynamic volumetric aura behind wolf */}
+      <div
+        className="absolute -inset-6 rounded-full transition-opacity duration-300"
+        style={{
+          background: blowing
+            ? 'radial-gradient(circle, rgba(125,211,252,0.62) 0%, rgba(14,165,233,0.22) 48%, transparent 72%)'
+            : puffed
+              ? 'radial-gradient(circle, rgba(253,224,71,0.56) 0%, rgba(245,158,11,0.2) 50%, transparent 72%)'
+              : 'radial-gradient(circle, rgba(168,85,247,0.34) 0%, transparent 70%)',
+        }}
+      />
+
+      {/* Seamless dark-backed 3D wolf portrait blended with feathered oval mask */}
+      <div
+        className={`relative w-full h-full overflow-hidden transition-transform duration-300 will-change-transform ${
+          puffed ? 'scale-[1.12] -rotate-2' : blowing ? 'scale-[1.08] translate-x-3 rotate-1' : 'scale-100'
+        }`}
+        style={{
+          WebkitMaskImage: 'radial-gradient(ellipse 68% 66% at 50% 50%, #000 58%, transparent 96%)',
+          maskImage: 'radial-gradient(ellipse 68% 66% at 50% 50%, #000 58%, transparent 96%)',
+        }}
+      >
+        <img
+          src={WOLF_INHALE_URL}
+          alt="Big Bad Wolf Inhaling"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
+            blowing ? 'opacity-0' : 'opacity-100'
+          } ${puffed ? 'animate-bh-cheek-puff' : ''}`}
+          style={{ mixBlendMode: 'screen' }}
+        />
+        <img
+          src={WOLF_BLOW_URL}
+          alt="Big Bad Wolf Blowing"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
+            blowing ? 'opacity-100' : 'opacity-0'
+          }`}
+          style={{ mixBlendMode: 'screen' }}
+        />
+      </div>
+
+      {/* Glowing pressure-ring pulse while inhaling deeply */}
+      {puffed && (
+        <span
+          className="pointer-events-none absolute inset-3 rounded-full border-2 border-amber-200/80 animate-bh-shockwave"
+        />
+      )}
+
+      {/* High-velocity glowing wind cone streaming across the reels when blowing */}
+      {blowing && (
+        <div
+          className="pointer-events-none absolute left-[62%] top-[18%] bottom-[18%] w-[260%] origin-left animate-bh-wind-cone"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(224,242,254,0.88) 0%, rgba(125,211,252,0.5) 28%, rgba(56,189,248,0.16) 65%, transparent 100%)',
+            clipPath: 'polygon(0% 42%, 100% 0%, 100% 100%, 0% 58%)',
+          }}
+        />
+      )}
+    </div>
+  );
+});
+
+

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ChevronUp, Receipt, Trash2, X } from 'lucide-react';
+import { ChevronUp, Plus, Receipt, Trash2, X } from 'lucide-react';
 import { apiRequest, formatEgp } from '../lib/api';
 import { t } from '../lib/i18n';
 import type { BetSlipLeg, Lang, PublicUser, SportsBetRecord } from '../types';
+import { TeamBadge } from './TeamBadge';
 
 interface BetSlipDrawerProps {
   legs: BetSlipLeg[];
@@ -11,6 +12,8 @@ interface BetSlipDrawerProps {
   lang: Lang;
   user: PublicUser | null;
   onNeedAuth: () => void;
+  onOpenDeposit?: () => void;
+  onViewMySlips?: () => void;
   onBetPlaced: (user: PublicUser, bet: SportsBetRecord) => void;
 }
 
@@ -23,6 +26,8 @@ export function BetSlipDrawer({
   lang,
   user,
   onNeedAuth,
+  onOpenDeposit,
+  onViewMySlips,
   onBetPlaced,
 }: BetSlipDrawerProps) {
   const [open, setOpen] = useState(false);
@@ -63,14 +68,9 @@ export function BetSlipDrawer({
         kind: 'ok',
         text:
           lang === 'ar'
-            ? `تم تسجيل الرهان بنجاح (${formatEgp(res.bet.potentialPayoutEgp)} ج.م ربح محتمل)`
-            : `Bet placed! Potential return ${formatEgp(res.bet.potentialPayoutEgp)} EGP`,
+            ? `تم تسجيل الرهان (#${res.bet.id.slice(0, 6).toUpperCase()}) · ربح محتمل ${formatEgp(res.bet.potentialPayoutEgp)} ج.م`
+            : `Slip placed (#${res.bet.id.slice(0, 6).toUpperCase()}) · Potential return ${formatEgp(res.bet.potentialPayoutEgp)} EGP`,
       });
-      setTimeout(() => {
-        onClear();
-        setOpen(false);
-        setFeedback(null);
-      }, 950);
     } catch (err) {
       setFeedback({
         kind: 'err',
@@ -85,11 +85,11 @@ export function BetSlipDrawer({
     <>
       {/* Compact floating trigger above bottom navigation bar */}
       {!open && (
-        <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-md lg:left-auto lg:translate-x-0 lg:right-6 lg:bottom-6 lg:w-80">
+        <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] max-w-md lg:left-auto lg:translate-x-0 lg:right-6 lg:bottom-6 lg:w-80 animate-pb-fade-up">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="w-full h-12 px-4 rounded-xl shadow-xl shadow-black/40 border border-emerald-400/30 flex items-center justify-between text-[#052218] font-semibold text-sm active:scale-[0.99] transition-transform cursor-pointer"
+            className="w-full h-12 px-4 rounded-xl pb-plus-aura border border-emerald-300/40 flex items-center justify-between text-[#052218] font-semibold text-sm active:scale-[0.98] transition-transform cursor-pointer"
             style={{ backgroundColor: 'var(--pb-accent)' }}
           >
             <div className="flex items-center gap-2.5">
@@ -109,8 +109,8 @@ export function BetSlipDrawer({
 
       {/* Expanded Bottom Sheet / Side Drawer */}
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end lg:items-center lg:justify-end bg-black/70 backdrop-blur-sm">
-          <div className="w-full max-w-md lg:h-full lg:rounded-none rounded-t-3xl bg-[#1E2B37] border-t lg:border-t-0 lg:border-s border-[#2B3C4D] flex flex-col max-h-[85vh] lg:max-h-full animate-pb-fade-up shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-end lg:items-center lg:justify-end bg-black/75 backdrop-blur-md animate-pb-backdrop">
+          <div className="w-full max-w-md lg:h-full lg:rounded-none rounded-t-3xl pb-glass-panel border-t lg:border-t-0 lg:border-s border-[#2B3C4D] flex flex-col max-h-[85vh] lg:max-h-full animate-pb-modal-pop shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-[#2B3C4D]">
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-emerald-400" />
@@ -129,7 +129,13 @@ export function BetSlipDrawer({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={() => {
+                    if (feedback?.kind === 'ok') {
+                      onClear();
+                      setFeedback(null);
+                    }
+                    setOpen(false);
+                  }}
                   aria-label="Close"
                   className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white cursor-pointer"
                 >
@@ -176,12 +182,23 @@ export function BetSlipDrawer({
                     <div className="min-w-0">
                       <div className="text-[11px] text-slate-400">
                         {leg.league} · {leg.market}
+                        {leg.kickoff ? ` · ${leg.kickoff}` : ''}
                       </div>
                       <div className="text-sm font-semibold text-white truncate mt-0.5">
                         {leg.selection}
                       </div>
-                      <div className="text-xs text-slate-400 truncate">
-                        {leg.matchLabel}
+                      <div className="flex items-center gap-1.5 text-xs text-slate-400 truncate mt-0.5">
+                        {(() => {
+                          const parts = leg.matchLabel.split(/\s+vs\s+/i);
+                          if (parts.length < 2) return null;
+                          return (
+                            <span className="inline-flex items-center -space-x-1 shrink-0">
+                              <TeamBadge name={parts[0].trim()} size="xs" />
+                              <TeamBadge name={parts[1].trim()} size="xs" />
+                            </span>
+                          );
+                        })()}
+                        <span className="truncate">{leg.matchLabel}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -202,14 +219,26 @@ export function BetSlipDrawer({
               })}
             </div>
 
-            <div className="p-5 border-t border-[#2B3C4D] bg-[#16222D] space-y-3.5 pb-safe">
+            <div className="p-5 border-t border-[#2B3C4D] bg-[#131d27]/95 space-y-3.5 pb-safe">
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="text-slate-300 font-medium">{t(lang, 'stake')}</span>
                   {user && (
-                    <span className="text-slate-400 font-mono-num">
-                      {t(lang, 'balance')}: {formatEgp(user.balanceEgp)} {t(lang, 'egp')}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`font-mono-num ${stakeNum > user.balanceEgp ? 'text-amber-300 font-bold' : 'text-slate-400'}`}>
+                        {t(lang, 'balance')}: {formatEgp(user.balanceEgp)} {t(lang, 'egp')}
+                      </span>
+                      {onOpenDeposit && (
+                        <button
+                          type="button"
+                          onClick={() => { setOpen(false); onOpenDeposit(); }}
+                          title={lang === 'ar' ? 'إيداع فوري' : 'Quick Deposit'}
+                          className="w-6 h-6 rounded-md bg-emerald-500 text-[#052218] flex items-center justify-center pb-plus-aura cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 <input
@@ -218,7 +247,7 @@ export function BetSlipDrawer({
                   step="5"
                   value={stake}
                   onChange={(e) => setStake(e.target.value)}
-                  className="w-full h-11 rounded-xl bg-[#0F1923] border border-[#2B3C4D] px-3.5 font-mono-num text-base font-semibold text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full h-11 rounded-xl bg-[#0F1923] border border-[#2B3C4D] px-3.5 font-mono-num text-base font-semibold text-white focus:outline-none focus:border-emerald-400 transition-colors"
                 />
                 <div className="flex gap-1.5 mt-2">
                   {QUICK_STAKES.map((q) => (
@@ -226,12 +255,28 @@ export function BetSlipDrawer({
                       key={q}
                       type="button"
                       onClick={() => setStake(String(q))}
-                      className="flex-1 h-8 rounded-lg bg-[#0F1923] border border-[#2B3C4D] text-xs font-mono-num text-slate-300 hover:text-white hover:border-emerald-500/50 cursor-pointer"
+                      className={`flex-1 h-8 rounded-lg border text-xs font-mono-num cursor-pointer transition-colors ${
+                        stakeNum === q
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 font-bold'
+                          : 'bg-[#0F1923] border-[#2B3C4D] text-slate-300 hover:text-white hover:border-emerald-500/50'
+                      }`}
                     >
                       {q}
                     </button>
                   ))}
                 </div>
+                {user && stakeNum > user.balanceEgp && onOpenDeposit && (
+                  <button
+                    type="button"
+                    onClick={() => { setOpen(false); onOpenDeposit(); }}
+                    className="w-full h-9 mt-2 rounded-xl bg-emerald-500/12 border border-emerald-500/35 hover:bg-emerald-500/20 text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>
+                      {lang === 'ar' ? 'رصيدك غير كافٍ — أودع الآن' : 'Low balance — Tap + to deposit via Vodafone Cash'}
+                    </span>
+                  </button>
+                )}
               </div>
 
               <div className="space-y-1.5 text-sm">
@@ -249,21 +294,35 @@ export function BetSlipDrawer({
 
               {feedback && (
                 <div
-                  className={`rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+                  className={`rounded-xl px-3.5 py-2.5 text-xs font-medium space-y-2 ${
                     feedback.kind === 'ok'
                       ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                       : 'bg-red-500/15 text-red-300 border border-red-500/30'
                   }`}
                 >
-                  {feedback.text}
+                  <div>{feedback.text}</div>
+                  {feedback.kind === 'ok' && onViewMySlips && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClear();
+                        setFeedback(null);
+                        setOpen(false);
+                        onViewMySlips();
+                      }}
+                      className="w-full h-9 rounded-lg bg-emerald-500 text-[#052218] font-bold text-xs cursor-pointer"
+                    >
+                      {lang === 'ar' ? 'عرض قسائمي الآن' : 'View My Slips'}
+                    </button>
+                  )}
                 </div>
               )}
 
               <button
                 type="button"
-                disabled={loading || stakeNum < 10}
+                disabled={loading || stakeNum < 10 || feedback?.kind === 'ok'}
                 onClick={placeBet}
-                className="w-full h-12 rounded-xl font-semibold text-sm text-[#052218] transition-transform active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+                className="w-full h-12 rounded-xl font-bold text-sm text-[#052218] pb-plus-aura transition-transform active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                 style={{ backgroundColor: 'var(--pb-accent)' }}
               >
                 {loading

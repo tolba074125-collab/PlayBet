@@ -1,6 +1,6 @@
 {
   "name": "Playbet",
-  "description": "Mobile-first sports betting and provably fair instant casino web application with Vodafone Cash wallet management.",
+  "description": "Bet pre-match on real football fixtures and play 15 provably fair instant casino games including Brick House Bonanza, Crash, and Mines on Playbet.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

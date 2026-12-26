@@ -12,12 +12,12 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'og-image.jpg', 'robots.txt'],
         manifest: {
           id: '/',
           name: 'Playbet — Sportsbook & Instant Casino',
           short_name: 'Playbet',
-          description: 'Mobile-first sports betting and provably fair instant casino web application with Vodafone Cash wallet management.',
+          description: 'Bet pre-match on real football fixtures and play 15 provably fair instant casino games including Brick House Bonanza, Crash, and Mines on Playbet.',
           theme_color: '#0F1923',
           background_color: '#0F1923',
           display: 'standalone',
@@ -47,7 +47,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
             {

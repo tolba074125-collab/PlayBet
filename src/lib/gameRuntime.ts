@@ -47,6 +47,13 @@ import {
   randomIntRange,
   sha256,
 } from './fairCrypto';
+import {
+  getFallbackRealMatches,
+  isMatchPreMatchOpen,
+  leagueFileForName,
+} from './sportsFeed';
+import { executeNewGameEndpoint } from './newGamesRuntime';
+import { executeBatch2GameEndpoint } from './batch2Runtime';
 
 export class ApiError extends Error {
   status: number;
@@ -63,21 +70,21 @@ export function getInitialConfig(): AppConfig {
     accentColor: '#10B981',
     bgColor: '#0F1923',
     cardColor: '#1E2B37',
-    vodafoneCashNumber: '01091032654',
+    vodafoneCashNumber: '010000000',
     vodafoneCashName: 'Playbet Treasury',
     minDepositEgp: 50,
     minWithdrawEgp: 100,
     promoBanner: {
       enabled: true,
-      kicker: 'Vodafone Cash Instant Wallet',
-      title: 'Live Football & 60/40 Provably Fair Originals',
+      kicker: 'Pre-Match Football · Vodafone Cash',
+      title: 'Real European Fixtures & Instant Originals',
       subtitle:
-        'Deposit directly via Vodafone Cash, back Premier League & Egyptian Premier League odds, or play instant arcade originals.',
+        'Back upcoming Premier League, La Liga, Serie A, Bundesliga & Ligue 1 pre-match odds or play instant arcade originals.',
       ctaLabel: 'Explore Casino',
-      kickerAr: 'محفظة فودافون كاش الفورية',
-      titleAr: 'مباريات مباشرة وألعاب أصلية عادلة 60/40',
+      kickerAr: 'مباريات حقيقية قبل الانطلاق · فودافون كاش',
+      titleAr: 'مباريات أوروبا الحقيقية وألعاب أصلية فورية',
       subtitleAr:
-        'أودع عبر فودافون كاش، راهن على الدوري الإنجليزي والمصري، أو العب ألعاب الكازينو الفورية.',
+        'راهن قبل المباراة على الدوري الإنجليزي والإسباني والإيطالي والألماني والفرنسي أو العب ألعاب الكازينو الفورية.',
     },
     games: {
       crash: { enabled: true, winRate: 40, minBet: 10, maxBet: 10000 },
@@ -89,127 +96,11 @@ export function getInitialConfig(): AppConfig {
 }
 
 export function getInitialMatches(): SportMatch[] {
-  return [
-    {
-      id: 'm-epl-1',
-      league: 'Egyptian Premier League',
-      leagueAr: 'الدوري المصري الممتاز',
-      homeTeam: 'Al Ahly',
-      awayTeam: 'Zamalek',
-      homeShort: 'AHL',
-      awayShort: 'ZAM',
-      isLive: true,
-      minute: 62,
-      homeScore: 1,
-      awayScore: 1,
-      kickoff: 'Live · Cairo Stadium',
-      odds: { home: 2.05, draw: 3.15, away: 3.65, over25: 1.88, under25: 1.92, bttsYes: 1.62, bttsNo: 2.25 },
-    },
-    {
-      id: 'm-epl-2',
-      league: 'Egyptian Premier League',
-      leagueAr: 'الدوري المصري الممتاز',
-      homeTeam: 'Pyramids FC',
-      awayTeam: 'Al Masry',
-      homeShort: 'PYR',
-      awayShort: 'MAS',
-      isLive: false,
-      homeScore: 0,
-      awayScore: 0,
-      kickoff: 'Today · 21:00',
-      odds: { home: 1.72, draw: 3.55, away: 4.9, over25: 1.95, under25: 1.85, bttsYes: 1.9, bttsNo: 1.88 },
-    },
-    {
-      id: 'm-pl-1',
-      league: 'Premier League',
-      leagueAr: 'الدوري الإنجليزي الممتاز',
-      homeTeam: 'Arsenal',
-      awayTeam: 'Manchester City',
-      homeShort: 'ARS',
-      awayShort: 'MCI',
-      isLive: true,
-      minute: 38,
-      homeScore: 1,
-      awayScore: 0,
-      kickoff: 'Live · Emirates',
-      odds: { home: 2.28, draw: 3.4, away: 2.95, over25: 1.78, under25: 2.05, bttsYes: 1.68, bttsNo: 2.15 },
-    },
-    {
-      id: 'm-pl-2',
-      league: 'Premier League',
-      leagueAr: 'الدوري الإنجليزي الممتاز',
-      homeTeam: 'Liverpool',
-      awayTeam: 'Chelsea',
-      homeShort: 'LIV',
-      awayShort: 'CHE',
-      isLive: false,
-      homeScore: 0,
-      awayScore: 0,
-      kickoff: 'Today · 22:30',
-      odds: { home: 1.64, draw: 4.1, away: 4.85, over25: 1.6, under25: 2.32, bttsYes: 1.65, bttsNo: 2.2 },
-    },
-    {
-      id: 'm-ll-1',
-      league: 'La Liga',
-      leagueAr: 'الدوري الإسباني',
-      homeTeam: 'Real Madrid',
-      awayTeam: 'Barcelona',
-      homeShort: 'RMA',
-      awayShort: 'BAR',
-      isLive: true,
-      minute: 74,
-      homeScore: 2,
-      awayScore: 1,
-      kickoff: 'Live · Bernabéu',
-      odds: { home: 1.58, draw: 4.2, away: 5.1, over25: 1.38, under25: 3.05, bttsYes: 1.42, bttsNo: 2.8 },
-    },
-    {
-      id: 'm-ll-2',
-      league: 'La Liga',
-      leagueAr: 'الدوري الإسباني',
-      homeTeam: 'Atletico Madrid',
-      awayTeam: 'Sevilla',
-      homeShort: 'ATM',
-      awayShort: 'SEV',
-      isLive: false,
-      homeScore: 0,
-      awayScore: 0,
-      kickoff: 'Tomorrow · 19:30',
-      odds: { home: 1.54, draw: 3.95, away: 6.2, over25: 2.02, under25: 1.8, bttsYes: 2.08, bttsNo: 1.74 },
-    },
-    {
-      id: 'm-ucl-1',
-      league: 'Champions League',
-      leagueAr: 'دوري أبطال أوروبا',
-      homeTeam: 'Bayern Munich',
-      awayTeam: 'Paris SG',
-      homeShort: 'BAY',
-      awayShort: 'PSG',
-      isLive: false,
-      homeScore: 0,
-      awayScore: 0,
-      kickoff: 'Tomorrow · 22:00',
-      odds: { home: 1.92, draw: 3.8, away: 3.55, over25: 1.55, under25: 2.45, bttsYes: 1.52, bttsNo: 2.48 },
-    },
-    {
-      id: 'm-ucl-2',
-      league: 'Champions League',
-      leagueAr: 'دوري أبطال أوروبا',
-      homeTeam: 'Inter Milan',
-      awayTeam: 'AC Milan',
-      homeShort: 'INT',
-      awayShort: 'ACM',
-      isLive: false,
-      homeScore: 0,
-      awayScore: 0,
-      kickoff: 'Thu · 22:00',
-      odds: { home: 2.1, draw: 3.3, away: 3.45, over25: 1.94, under25: 1.86, bttsYes: 1.82, bttsNo: 1.98 },
-    },
-  ];
+  return getFallbackRealMatches();
 }
 
 let runtimeConfig: AppConfig = getInitialConfig();
-const runtimeMatches: SportMatch[] = getInitialMatches();
+let runtimeMatches: SportMatch[] = getFallbackRealMatches();
 let nonceCounter = 1000;
 
 function nextNonce(): number {
@@ -223,6 +114,12 @@ export function getRuntimeConfig(): AppConfig {
 
 export function getRuntimeMatches(): SportMatch[] {
   return runtimeMatches;
+}
+
+export function setRuntimeMatches(next: SportMatch[]): void {
+  if (Array.isArray(next) && next.length > 0) {
+    runtimeMatches = next;
+  }
 }
 
 const memoryReceipts = new Map<string, string>();
@@ -303,7 +200,7 @@ export function applySafeConfigPatch(
   }
   if (typeof patch.vodafoneCashNumber === 'string') {
     const cleaned = patch.vodafoneCashNumber.replace(/[^\d+]/g, '').slice(0, 15);
-    if (cleaned.length >= 10) {
+    if (cleaned.length >= 8) {
       next.vodafoneCashNumber = cleaned;
       changes.push(`Vodafone Cash number set to ${cleaned}`);
     }
@@ -373,7 +270,7 @@ export function parseOwnerCommand(command: string): Record<string, unknown> {
   const lower = command.toLowerCase();
   const updates: Record<string, unknown> = {};
 
-  const phoneMatch = command.match(/(?:\+?2?01[0125]\d{8}|\b0\d{9,13}\b)/);
+  const phoneMatch = command.match(/(?:\+?2?01[0125]\d{8}|\b0\d{8,13}\b)/);
   if (phoneMatch && /(vodafone|number|wallet|cash|رقم|فودافون|محفظة)/i.test(command)) {
     updates.vodafoneCashNumber = phoneMatch[0];
   } else if (phoneMatch && command.trim().length < 24) {
@@ -1106,6 +1003,109 @@ export function executeCasinoEndpoint(
     };
   }
 
+  if (path === '/api/games/plinko/drop-batch' && method === 'POST') {
+    const amount = roundMoney(Number(body.betAmount));
+    if (!Number.isFinite(amount) || amount < 5 || amount > 10000) throw new ApiError('Bet must be between 5 and 10,000 EGP.');
+    const rawCount = Math.floor(Number(body.count));
+    if (!Number.isFinite(rawCount) || rawCount < 1 || rawCount > 100) {
+      throw new ApiError('Ball count must be between 1 and 100.');
+    }
+    const totalStake = roundMoney(amount * rawCount);
+    if (totalStake > user.balanceEgp) {
+      throw new ApiError(`Insufficient wallet balance for ${rawCount} balls (${totalStake.toFixed(2)} EGP).`);
+    }
+
+    const rawRows = Number(body.rows);
+    const rows: 8 | 12 | 16 = rawRows === 12 ? 12 : rawRows === 16 ? 16 : 8;
+    const rawRisk = body.risk;
+    const risk: PlinkoRisk = rawRisk === 'high' ? 'high' : rawRisk === 'low' ? 'low' : 'medium';
+
+    const clientSeed = `pb-${user.playerId}`;
+    const drops: Array<{ path: number[]; bucketIndex: number; multiplier: number; payoutAmount: number }> = [];
+    let totalPayout = 0;
+    let bestMult = 0;
+    let lastLog: FairnessLog | null = null;
+
+    for (let i = 0; i < rawCount; i++) {
+      const serverSeed = generateServerSeed();
+      const serverSeedHash = sha256(serverSeed);
+      const nonce = nextNonce();
+      const result = computePlinkoDrop(serverSeed, clientSeed, nonce, rows, risk);
+      const payout = roundMoney(amount * result.multiplier);
+      totalPayout = roundMoney(totalPayout + payout);
+      if (result.multiplier > bestMult) bestMult = result.multiplier;
+      drops.push({
+        path: result.path,
+        bucketIndex: result.bucketIndex,
+        multiplier: result.multiplier,
+        payoutAmount: payout,
+      });
+
+      const log: FairnessLog = {
+        id: `fl_${randomBytesHex(5)}`,
+        userId: user.id,
+        game: 'plinko',
+        betAmount: amount,
+        payoutAmount: payout,
+        multiplier: result.multiplier,
+        won: result.multiplier >= 1,
+        serverSeedHash,
+        serverSeed,
+        clientSeed,
+        nonce,
+        winRatePct: 40,
+        resultSummary: `${rows} rows (${risk}) → ${result.multiplier}x bucket`,
+        createdAt: new Date().toISOString(),
+      };
+      lastLog = log;
+    }
+
+    user.balanceEgp = roundMoney(user.balanceEgp - totalStake + totalPayout);
+    const summaryMult = totalStake > 0 ? Math.round((totalPayout / totalStake) * 100) / 100 : 0;
+    const batchLog: FairnessLog = lastLog
+      ? {
+          ...lastLog,
+          betAmount: totalStake,
+          payoutAmount: totalPayout,
+          multiplier: summaryMult,
+          won: totalPayout >= totalStake,
+          resultSummary:
+            rawCount === 1
+              ? lastLog.resultSummary
+              : `${rawCount}× balls (${rows} rows, ${risk}) · Best ${bestMult}× · Net ${totalPayout >= totalStake ? '+' : ''}${roundMoney(totalPayout - totalStake)} EGP`,
+        }
+      : {
+          id: `fl_${randomBytesHex(5)}`,
+          userId: user.id,
+          game: 'plinko',
+          betAmount: totalStake,
+          payoutAmount: totalPayout,
+          multiplier: summaryMult,
+          won: totalPayout >= totalStake,
+          serverSeedHash: sha256(generateServerSeed()),
+          serverSeed: '',
+          clientSeed,
+          nonce: nextNonce(),
+          winRatePct: 40,
+          resultSummary: `${rawCount}× balls`,
+          createdAt: new Date().toISOString(),
+        };
+    rememberFairnessLog(batchLog);
+
+    return {
+      nextBalanceEgp: user.balanceEgp,
+      settledFairness: batchLog,
+      payload: {
+        drops,
+        totalStake,
+        totalPayout,
+        bestMultiplier: bestMult,
+        fairness: batchLog,
+        user,
+      },
+    };
+  }
+
   // ---------------- 7. Roulette ----------------
   if (path === '/api/games/roulette/spin' && method === 'POST') {
     const rawBets = body.bets;
@@ -1328,7 +1328,52 @@ export function executeCasinoEndpoint(
     return finalizeBlackjack(hand, outcome);
   }
 
-  // ---------------- 9. Brick House Bonanza ----------------
+  // ---------------- 9. Brick House Bonanza (Gale & Gables) ----------------
+  if (path === '/api/games/brickhouse/settle' && method === 'POST') {
+    const betAmount = roundMoney(Number(body.betAmount));
+    const payoutAmount = roundMoney(Number(body.payoutAmount ?? 0));
+    const summary = String(body.summary || 'Brick House Bonanza (Gale & Gables)');
+    if (!Number.isFinite(betAmount) || betAmount < 1) {
+      throw new ApiError('Invalid bet amount.');
+    }
+    if (betAmount > user.balanceEgp) {
+      throw new ApiError('Insufficient balance.');
+    }
+    user.balanceEgp = roundMoney(user.balanceEgp - betAmount + payoutAmount);
+
+    const clientSeed = `pb-${user.playerId}`;
+    const serverSeed = generateServerSeed();
+    const serverSeedHash = sha256(serverSeed);
+    const nonce = nextNonce();
+
+    const log: FairnessLog = {
+      id: `fl_${randomBytesHex(5)}`,
+      userId: user.id,
+      game: 'brickhouse',
+      betAmount,
+      payoutAmount,
+      multiplier: betAmount > 0 ? roundMoney(payoutAmount / betAmount) : 0,
+      won: payoutAmount > betAmount,
+      serverSeedHash,
+      serverSeed,
+      clientSeed,
+      nonce,
+      winRatePct: 96,
+      resultSummary: summary,
+      createdAt: new Date().toISOString(),
+    };
+    rememberFairnessLog(log);
+    return {
+      nextBalanceEgp: user.balanceEgp,
+      settledFairness: log,
+      payload: {
+        payoutAmount,
+        fairness: log,
+        user,
+      },
+    };
+  }
+
   if (path === '/api/games/brickhouse/spin' && method === 'POST') {
     const rawBuy = body.buyMode;
     const buyMode: BrickHouseBuyMode = rawBuy === 'freespins' || rawBuy === 'wheel' ? rawBuy : 'none';
@@ -1911,6 +1956,12 @@ export function executeCasinoEndpoint(
     };
   }
 
+  const newGameResult = executeNewGameEndpoint(path, method, body, user, nextNonce);
+  if (newGameResult) return newGameResult;
+
+  const batch2Result = executeBatch2GameEndpoint(path, method, body, user, nextNonce);
+  if (batch2Result) return batch2Result;
+
   throw new ApiError(`Unknown endpoint: ${method} ${path}`, 404);
 }
 
@@ -1936,7 +1987,10 @@ export function buildVerifiedSportsSlip(
   for (const rawLeg of legs) {
     const leg = rawLeg as BetSlipLeg;
     const match = runtimeMatches.find((m) => m.id === leg.matchId);
-    if (!match) throw new ApiError('Selected match is no longer available.');
+    if (!match) throw new ApiError('Selected match is no longer available. Refresh fixtures and try again.');
+    if (!isMatchPreMatchOpen(match)) {
+      throw new ApiError(`Pre-match betting is closed for ${match.homeTeam} vs ${match.awayTeam}.`);
+    }
     let odds = 0;
     if (leg.market === '1X2') {
       if (leg.selection === 'Home') odds = match.odds.home;
@@ -1945,18 +1999,31 @@ export function buildVerifiedSportsSlip(
     } else if (leg.market === 'O/U 2.5') {
       if (leg.selection === 'Over 2.5') odds = match.odds.over25;
       else if (leg.selection === 'Under 2.5') odds = match.odds.under25;
+    } else if (leg.market === 'O/U 1.5') {
+      if (leg.selection === 'Over 1.5') odds = match.odds.over15 ?? 0;
+      else if (leg.selection === 'Under 1.5') odds = match.odds.under15 ?? 0;
+    } else if (leg.market === 'O/U 3.5') {
+      if (leg.selection === 'Over 3.5') odds = match.odds.over35 ?? 0;
+      else if (leg.selection === 'Under 3.5') odds = match.odds.under35 ?? 0;
     } else if (leg.market === 'BTTS') {
       if (leg.selection === 'Yes') odds = match.odds.bttsYes;
       else if (leg.selection === 'No') odds = match.odds.bttsNo;
+    } else if (leg.market === 'DC') {
+      if (leg.selection === '1X') odds = match.odds.doubleChance?.homeDraw ?? 0;
+      else if (leg.selection === '12') odds = match.odds.doubleChance?.homeAway ?? 0;
+      else if (leg.selection === 'X2') odds = match.odds.doubleChance?.drawAway ?? 0;
     }
     if (odds <= 1) throw new ApiError('Invalid market selection.');
     verifiedLegs.push({
       matchId: match.id,
       matchLabel: `${match.homeTeam} vs ${match.awayTeam}`,
       league: match.league,
+      leagueFile: match.leagueFile || leagueFileForName(match.league),
       market: leg.market,
       selection: leg.selection,
       odds,
+      kickoff: match.kickoff,
+      kickoffIso: match.kickoffIso,
     });
   }
 

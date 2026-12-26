@@ -1,5 +1,6 @@
 import type { User } from '@supabase/supabase-js';
 import type {
+  BetSlipLeg,
   FairnessLog,
   GameKey,
   OwnerStats,
@@ -20,9 +21,10 @@ import {
   getRuntimeMatches,
   parseOwnerCommand,
   rememberSportsBet,
-  rollSportsSettlementOutcome,
   saveReceiptPreview,
+  setRuntimeMatches,
 } from './gameRuntime';
+import { checkRealSlipResults, fetchRealPreMatchFixtures } from './sportsFeed';
 import { getSupabaseClient } from './supabaseClient';
 
 export interface SupabaseProfileRow {
@@ -245,17 +247,115 @@ function mapBetRowToFairnessLog(b: SupabaseBetRow): FairnessLog {
   };
 }
 
+const SPORTS_PREFIX = 'sportsbook:';
+
+interface CompactSlipPayload {
+  t: 's' | 'a';
+  o: number;
+  l: Array<{
+    i: string;
+    m: string;
+    lg: string;
+    f?: string;
+    mk: BetSlipLeg['market'];
+    s: string;
+    o: number;
+    k?: string;
+    ki?: string;
+    sc?: string;
+    r?: 'pending' | 'won' | 'lost';
+  }>;
+}
+
+function encodeSportsSlip(
+  betType: 'single' | 'accumulator',
+  totalOdds: number,
+  legs: BetSlipLeg[]
+): string {
+  const payload: CompactSlipPayload = {
+    t: betType === 'accumulator' ? 'a' : 's',
+    o: Math.round(totalOdds * 100) / 100,
+    l: legs.map((leg) => ({
+      i: leg.matchId,
+      m: leg.matchLabel,
+      lg: leg.league,
+      ...(leg.leagueFile ? { f: leg.leagueFile } : {}),
+      mk: leg.market,
+      s: leg.selection,
+      o: Math.round(leg.odds * 100) / 100,
+      ...(leg.kickoff ? { k: leg.kickoff } : {}),
+      ...(leg.kickoffIso ? { ki: leg.kickoffIso } : {}),
+      ...(leg.realScore ? { sc: leg.realScore } : {}),
+      ...(leg.legResult ? { r: leg.legResult } : {}),
+    })),
+  };
+  return `${SPORTS_PREFIX}${JSON.stringify(payload)}`;
+}
+
+function decodeSportsSlip(rawGameName: string): {
+  betType: 'single' | 'accumulator';
+  totalOdds: number;
+  legs: BetSlipLeg[];
+} | null {
+  if (!rawGameName || !rawGameName.startsWith(SPORTS_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(rawGameName.slice(SPORTS_PREFIX.length)) as CompactSlipPayload;
+    if (!parsed || !Array.isArray(parsed.l) || parsed.l.length === 0) return null;
+    const legs: BetSlipLeg[] = parsed.l.map((item) => ({
+      matchId: item.i,
+      matchLabel: item.m,
+      league: item.lg,
+      leagueFile: item.f,
+      market: item.mk,
+      selection: item.s,
+      odds: Number(item.o) || 1.5,
+      kickoff: item.k,
+      kickoffIso: item.ki,
+      realScore: item.sc,
+      legResult: item.r,
+    }));
+    const betType = parsed.t === 'a' && legs.length > 1 ? 'accumulator' : 'single';
+    const totalOdds = Number(parsed.o) || legs[0].odds;
+    return { betType, totalOdds, legs };
+  } catch {
+    return null;
+  }
+}
+
+function isSportsGameName(name: string): boolean {
+  return name === 'sportsbook' || name.startsWith(SPORTS_PREFIX);
+}
+
 function mapBetRowToSportsRecord(b: SupabaseBetRow, playerId: string): SportsBetRecord {
   const id = String(b.id);
-  const remembered = getRememberedSportsBet(id);
-  if (remembered) return remembered;
-
   const stakeEgp = roundMoney(Number(b.bet_amount));
   const payoutEgp = roundMoney(Number(b.payout));
   const lowerStatus = String(b.status).toLowerCase();
   const status: SportsBetRecord['status'] =
     lowerStatus === 'won' ? 'Won' : lowerStatus === 'lost' ? 'Lost' : 'Open';
-  const totalOdds = stakeEgp > 0 && payoutEgp > 0 ? roundMoney(payoutEgp / stakeEgp) : 2.1;
+
+  const decoded = decodeSportsSlip(String(b.game_name || ''));
+  if (decoded) {
+    return {
+      id,
+      userId: b.user_id,
+      playerId,
+      betType: decoded.betType,
+      legs: decoded.legs,
+      stakeEgp,
+      totalOdds: decoded.totalOdds,
+      potentialPayoutEgp: roundMoney(stakeEgp * decoded.totalOdds),
+      status,
+      payoutEgp,
+      createdAt: b.created_at,
+      settledAt: status === 'Open' ? undefined : b.created_at,
+    };
+  }
+
+  const remembered = getRememberedSportsBet(id);
+  if (remembered) return { ...remembered, status, payoutEgp };
+
+  const totalOdds = stakeEgp > 0 && payoutEgp > 0 ? roundMoney(payoutEgp / stakeEgp) : 1.0;
 
   return {
     id,
@@ -264,8 +364,8 @@ function mapBetRowToSportsRecord(b: SupabaseBetRow, playerId: string): SportsBet
     betType: 'single',
     legs: [
       {
-        matchId: 'cloud',
-        matchLabel: 'Sportsbook Ticket',
+        matchId: 'legacy-cloud',
+        matchLabel: 'Legacy Sportsbook Ticket',
         league: 'Sportsbook',
         market: '1X2',
         selection: status === 'Open' ? 'Open Ticket' : status,
@@ -274,7 +374,7 @@ function mapBetRowToSportsRecord(b: SupabaseBetRow, playerId: string): SportsBet
     ],
     stakeEgp,
     totalOdds,
-    potentialPayoutEgp: roundMoney(stakeEgp * totalOdds),
+    potentialPayoutEgp: status === 'Won' ? payoutEgp : stakeEgp,
     status,
     payoutEgp,
     createdAt: b.created_at,
@@ -358,7 +458,7 @@ export async function handleSupabaseApi<T>(
       throw new ApiError('Owner password must be at least 6 characters.');
     }
     const email = normalizeEmailIdentifier(identifier);
-    if (typeof vodafoneCashNumber === 'string' && vodafoneCashNumber.replace(/\D/g, '').length >= 10) {
+    if (typeof vodafoneCashNumber === 'string' && vodafoneCashNumber.replace(/\D/g, '').length >= 8) {
       applySafeConfigPatch({ vodafoneCashNumber });
     }
 
@@ -661,7 +761,7 @@ export async function handleSupabaseApi<T>(
       players.reduce((sum, p) => sum + Number(p.balance ?? 0), 0)
     );
     const betsList = (betRows ?? []) as SupabaseBetRow[];
-    const casinoBets = betsList.filter((b) => b.game_name !== 'sportsbook');
+    const casinoBets = betsList.filter((b) => !isSportsGameName(String(b.game_name || '')));
 
     const stats: OwnerStats = {
       pendingDepositsCount: pendingDeposits.length,
@@ -777,8 +877,8 @@ export async function handleSupabaseApi<T>(
           ? `تم تحديث إعدادات الجلسة: ${changes.join('، ')}.`
           : `Updated session settings: ${changes.join(', ')}.`
         : isAr
-          ? 'لم أتعرف على تغيير محدد. جرّب مثلاً: تغيير رقم فودافون كاش إلى 01091032654 أو ضبط نسبة فوز كراش إلى 42%.'
-          : 'No matching setting found in that command. Try e.g. "Change Vodafone number to 01091032654", "Set Crash win rate to 42%", or "Change accent color to #22C55E".';
+          ? 'لم أتعرف على تغيير محدد. جرّب مثلاً: تغيير رقم فودافون كاش إلى 010000000 أو ضبط نسبة فوز كراش إلى 42%.'
+          : 'No matching setting found in that command. Try e.g. "Change Vodafone number to 010000000", "Set Crash win rate to 42%", or "Change accent color to #22C55E".';
 
     return { reply, changes, config: updatedConfig } as T;
   }
@@ -790,18 +890,28 @@ export async function handleSupabaseApi<T>(
       .from('bets')
       .select('id, user_id, game_name, bet_amount, payout, status, created_at')
       .eq('user_id', profile.id)
-      .neq('game_name', 'sportsbook')
+      .not('game_name', 'like', 'sportsbook%')
       .order('created_at', { ascending: false })
       .limit(40);
 
     if (error) throw new ApiError(error.message, 500);
-    const logs = ((betRows ?? []) as SupabaseBetRow[]).map(mapBetRowToFairnessLog);
+    const logs = ((betRows ?? []) as SupabaseBetRow[])
+      .filter((b) => !isSportsGameName(String(b.game_name || '')))
+      .map(mapBetRowToFairnessLog);
     return { logs, config: config.games } as T;
   }
 
-  // ---------------- Sportsbook (100% Supabase `profiles` + `bets`) ----------------
-  if (path === '/api/sports/matches' && method === 'GET') {
-    return { matches: getRuntimeMatches() } as T;
+  // ---------------- Sportsbook (100% Supabase `profiles` + `bets` + OpenFootball) ----------------
+  if (path.startsWith('/api/sports/matches') && method === 'GET') {
+    const forceRefresh = path.includes('refresh=1');
+    const result = await fetchRealPreMatchFixtures(forceRefresh);
+    setRuntimeMatches(result.matches);
+    return {
+      matches: getRuntimeMatches(),
+      source: result.source,
+      fetchedAt: result.fetchedAt,
+      leaguesLoaded: result.leaguesLoaded,
+    } as T;
   }
 
   if (path === '/api/sports/bets' && method === 'GET') {
@@ -811,7 +921,7 @@ export async function handleSupabaseApi<T>(
       .from('bets')
       .select('id, user_id, game_name, bet_amount, payout, status, created_at')
       .eq('user_id', profile.id)
-      .eq('game_name', 'sportsbook')
+      .like('game_name', 'sportsbook%')
       .order('created_at', { ascending: false })
       .limit(60);
 
@@ -839,11 +949,13 @@ export async function handleSupabaseApi<T>(
     if (!updBal) throw new ApiError('Supabase RLS blocked updating your balance.', 403);
 
     const createdAt = new Date().toISOString();
-    const { data: inserted, error: betErr } = await supabase
+    const encodedSlip = encodeSportsSlip(slip.mode, slip.totalOdds, slip.legs);
+
+    let insertRes = await supabase
       .from('bets')
       .insert({
         user_id: profile.id,
-        game_name: 'sportsbook',
+        game_name: encodedSlip,
         bet_amount: slip.stake,
         payout: 0,
         status: 'open',
@@ -852,14 +964,34 @@ export async function handleSupabaseApi<T>(
       .select('id, user_id, game_name, bet_amount, payout, status, created_at')
       .single();
 
-    if (betErr || !inserted) {
-      await supabase.from('profiles').update({ balance: currentBalance }).eq('id', profile.id);
-      throw new ApiError(betErr?.message || 'Failed to place sportsbook bet.', 500);
+    // Fallback to bare 'sportsbook' only if database column has a tight length constraint
+    if (
+      insertRes.error &&
+      /value too long|length|character varying/i.test(insertRes.error.message || '')
+    ) {
+      insertRes = await supabase
+        .from('bets')
+        .insert({
+          user_id: profile.id,
+          game_name: 'sportsbook',
+          bet_amount: slip.stake,
+          payout: 0,
+          status: 'open',
+          created_at: createdAt,
+        })
+        .select('id, user_id, game_name, bet_amount, payout, status, created_at')
+        .single();
     }
 
+    if (insertRes.error || !insertRes.data) {
+      await supabase.from('profiles').update({ balance: currentBalance }).eq('id', profile.id);
+      throw new ApiError(insertRes.error?.message || 'Failed to place sportsbook bet.', 500);
+    }
+
+    const inserted = insertRes.data as SupabaseBetRow;
     pubUser.balanceEgp = nextBalance;
     const bet: SportsBetRecord = {
-      id: String((inserted as SupabaseBetRow).id),
+      id: String(inserted.id),
       userId: profile.id,
       playerId: pubUser.playerId,
       betType: slip.mode,
@@ -869,7 +1001,7 @@ export async function handleSupabaseApi<T>(
       potentialPayoutEgp: slip.potentialPayoutEgp,
       status: 'Open',
       payoutEgp: 0,
-      createdAt: (inserted as SupabaseBetRow).created_at || createdAt,
+      createdAt: inserted.created_at || createdAt,
     };
     rememberSportsBet(bet);
     return { bet, user: pubUser } as T;
@@ -886,24 +1018,43 @@ export async function handleSupabaseApi<T>(
       .select('id, user_id, game_name, bet_amount, payout, status, created_at')
       .eq('id', betId)
       .eq('user_id', profile.id)
-      .eq('game_name', 'sportsbook')
+      .like('game_name', 'sportsbook%')
       .maybeSingle();
 
     if (rowErr) throw new ApiError(rowErr.message, 500);
     if (!rowData) throw new ApiError('Open bet not found.', 404);
     const row = rowData as SupabaseBetRow;
     if (String(row.status).toLowerCase() !== 'open') {
-      throw new ApiError('Open bet not found.', 404);
+      throw new ApiError('This ticket is already settled.', 409);
     }
 
     const bet = mapBetRowToSportsRecord(row, pubUser.playerId);
-    const won = rollSportsSettlementOutcome(bet.totalOdds);
+    const check = await checkRealSlipResults(bet.legs);
+
+    if (!check.allFinished) {
+      const pendingInfo = check.pendingMatchLabel
+        ? `${check.pendingMatchLabel}${check.pendingKickoff ? ` (${check.pendingKickoff})` : ''}`
+        : 'one or more fixtures';
+      throw new ApiError(
+        `Match result not posted yet — waiting for full time in ${pendingInfo}.`,
+        409
+      );
+    }
+
+    const won = check.allWon;
     const payoutEgp = won ? bet.potentialPayoutEgp : 0;
     const nextStatus = won ? 'won' : 'lost';
+    const updatedEncoded = encodeSportsSlip(bet.betType, bet.totalOdds, check.updatedLegs);
 
     const { data: updBetRow, error: updBetErr } = await supabase
       .from('bets')
-      .update({ status: nextStatus, payout: payoutEgp })
+      .update({
+        status: nextStatus,
+        payout: payoutEgp,
+        game_name: String(row.game_name || '').startsWith(SPORTS_PREFIX)
+          ? updatedEncoded
+          : row.game_name,
+      })
       .eq('id', row.id)
       .eq('user_id', profile.id)
       .select('id, status')
@@ -924,6 +1075,7 @@ export async function handleSupabaseApi<T>(
       pubUser.balanceEgp = nextBalance;
     }
 
+    bet.legs = check.updatedLegs;
     bet.status = won ? 'Won' : 'Lost';
     bet.payoutEgp = payoutEgp;
     bet.settledAt = new Date().toISOString();

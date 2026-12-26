@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Bomb, Gem, ShieldCheck } from 'lucide-react';
+import { Bomb, Dices, Gem, ShieldCheck } from 'lucide-react';
 import { apiRequest, formatEgp } from '../../lib/api';
 import { sfx } from '../../lib/sound';
 import type { FairnessLog, Lang, PublicUser } from '../../types';
+
+import { GameBetBar } from './GameBetBar';
 
 interface MinesGameProps {
   lang: Lang;
@@ -11,6 +13,7 @@ interface MinesGameProps {
   minBet: number;
   maxBet: number;
   onNeedAuth: () => void;
+  onOpenDeposit?: () => void;
   onBalanceUpdate: (user: PublicUser, log?: FairnessLog) => void;
   onOpenFairness: (log: FairnessLog | null) => void;
 }
@@ -22,6 +25,7 @@ export function MinesGame({
   minBet,
   maxBet,
   onNeedAuth,
+  onOpenDeposit,
   onBalanceUpdate,
   onOpenFairness,
 }: MinesGameProps) {
@@ -88,7 +92,7 @@ export function MinesGame({
       });
       setRevealed(res.revealedIndices);
       if (res.status === 'exploded') {
-        sfx.loss();
+        sfx.boom();
         setBombs(res.bombIndices ?? []);
         setHitBomb(res.hitBomb ?? idx);
         setPhase('exploded');
@@ -110,6 +114,17 @@ export function MinesGame({
     } finally {
       setBusyIndex(null);
     }
+  }
+
+  function pickRandomTile() {
+    if (phase !== 'active' || busyIndex !== null) return;
+    const available: number[] = [];
+    for (let i = 0; i < 25; i++) {
+      if (!revealed.includes(i)) available.push(i);
+    }
+    if (available.length === 0) return;
+    const idx = available[Math.floor(Math.random() * available.length)];
+    void revealTile(idx);
   }
 
   async function cashOut() {
@@ -136,24 +151,58 @@ export function MinesGame({
     }
   }
 
+  const remainingTiles = Math.max(1, 25 - revealed.length);
+  const safeRemaining = Math.max(0, 25 - mineCount - revealed.length);
+  const safePct = Math.round((safeRemaining / remainingTiles) * 100);
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       {/* 5x5 Tactile Grid */}
-      <div className="lg:col-span-7 rounded-2xl bg-[#0F1923] border border-[#2B3C4D] p-4 sm:p-5">
-        <div className="flex items-center justify-between text-xs mb-3">
+      <div
+        className={`lg:col-span-7 rounded-2xl pb-stage-panel p-4 sm:p-5 space-y-3.5 transition-shadow ${
+          phase === 'cashed_out' ? 'animate-pb-win-glow border-emerald-400/70' : ''
+        }`}
+      >
+        {/* Top Live Stat Cards */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-xl pb-stat-strip px-3 py-2 text-center">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">
+              {lang === 'ar' ? 'جواهر' : 'Gems'}
+            </div>
+            <div className="font-mono-num text-base font-bold text-emerald-400">
+              {revealed.length}/{25 - mineCount}
+            </div>
+          </div>
+          <div className="rounded-xl pb-stat-strip px-3 py-2 text-center">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">
+              {lang === 'ar' ? 'التالي' : 'Next'}
+            </div>
+            <div className="font-mono-num text-base font-bold text-amber-300">
+              {phase === 'active' ? `${nextMult.toFixed(2)}×` : `${currentMult.toFixed(2)}×`}
+            </div>
+          </div>
+          <div className="rounded-xl pb-stat-strip px-3 py-2 text-center">
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">
+              {lang === 'ar' ? 'نسبة الأمان' : 'Safe %'}
+            </div>
+            <div className="font-mono-num text-base font-bold text-white">{safePct}%</div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between text-xs px-0.5">
           <div className="text-slate-300 font-medium">
             {phase === 'active'
-              ? `Current: ${currentMult.toFixed(2)}x · Next: ${nextMult.toFixed(2)}x`
+              ? `Current: ${currentMult.toFixed(2)}× · Potential: ${formatEgp((Number(betAmount) || 0) * currentMult)} EGP`
               : phase === 'cashed_out'
-              ? `Won +${formatEgp(payout)} EGP (${currentMult.toFixed(2)}x)`
-              : phase === 'exploded'
-              ? 'Boom! Bomb revealed.'
-              : `${25 - mineCount} safe gems · ${mineCount} hidden bombs`}
+                ? `Won +${formatEgp(payout)} EGP (${currentMult.toFixed(2)}×)`
+                : phase === 'exploded'
+                  ? 'Boom! Bomb revealed.'
+                  : `${25 - mineCount} safe gems · ${mineCount} hidden bombs`}
           </div>
           <button
             type="button"
             onClick={() => onOpenFairness(null)}
-            className="text-slate-400 hover:text-emerald-400 flex items-center gap-1 cursor-pointer"
+            className="text-slate-400 hover:text-emerald-400 flex items-center gap-1 cursor-pointer shrink-0"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             {100 - winRate}/{winRate} Fair
@@ -165,24 +214,27 @@ export function MinesGame({
             const isGem = revealed.includes(i);
             const isBomb = bombs.includes(i);
             const isHit = hitBomb === i;
+            const isBusy = busyIndex === i;
             return (
               <button
                 key={i}
                 type="button"
-                disabled={phase !== 'active' || isGem}
+                disabled={phase !== 'active' || isGem || busyIndex !== null}
                 onClick={() => revealTile(i)}
                 aria-label={`Tile ${i + 1}`}
-                className={`aspect-square rounded-xl border flex items-center justify-center transition-all duration-150 active:scale-95 ${
+                className={`aspect-square rounded-xl border flex items-center justify-center transition-all duration-150 ${
                   isHit
-                    ? 'bg-red-500/25 border-red-400 text-red-400'
+                    ? 'bg-gradient-to-b from-red-500/40 to-red-900/60 border-red-300 text-red-200 shadow-[0_0_24px_rgba(239,68,68,0.65)] animate-pb-ball-pop'
                     : isBomb
-                    ? 'bg-red-950/40 border-red-500/30 text-red-400/75'
-                    : isGem
-                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                    : 'bg-[#1E2B37] border-[#2B3C4D] hover:bg-[#253646] hover:border-emerald-500/40 cursor-pointer disabled:cursor-default'
+                      ? 'bg-red-950/50 border-red-500/35 text-red-400/80'
+                      : isGem
+                        ? 'bg-gradient-to-b from-emerald-400/30 to-emerald-900/50 border-emerald-300 text-emerald-200 shadow-[0_0_22px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.28)] animate-pb-ball-pop'
+                        : isBusy
+                          ? 'bg-[#2a3f52] border-emerald-400/80 scale-95 animate-pulse'
+                          : 'bg-gradient-to-b from-[#243444] to-[#16222e] border-[#32465a] shadow-[0_4px_0_#0b131b,inset_0_1px_0_rgba(255,255,255,0.08)] hover:from-[#2b3f52] hover:border-emerald-400/65 hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none cursor-pointer disabled:cursor-default disabled:hover:translate-y-0'
                 }`}
               >
-                {isGem && <Gem className="w-6 h-6 sm:w-7 sm:h-7" />}
+                {isGem && <Gem className="w-6 h-6 sm:w-7 sm:h-7 drop-shadow-[0_0_8px_rgba(52,211,153,0.75)]" />}
                 {isBomb && <Bomb className="w-5 h-5 sm:w-6 sm:h-6" />}
               </button>
             );
@@ -191,27 +243,23 @@ export function MinesGame({
       </div>
 
       {/* Controls Sidebar */}
-      <div className="lg:col-span-5 rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-4 sm:p-5 space-y-4">
+      <div className="lg:col-span-5 rounded-2xl pb-glass-panel p-4 sm:p-5 space-y-4">
         {error && (
           <div className="rounded-xl bg-red-500/15 border border-red-500/30 px-3 py-2 text-xs text-red-300">
             {error}
           </div>
         )}
 
-        <div>
-          <label className="block text-xs text-slate-400 mb-1.5">
-            {lang === 'ar' ? 'قيمة الرهان (ج.م)' : 'Bet Amount (EGP)'}
-          </label>
-          <input
-            type="number"
-            disabled={phase === 'active'}
-            min={minBet}
-            max={maxBet}
-            value={betAmount}
-            onChange={(e) => setBetAmount(e.target.value)}
-            className="w-full h-11 rounded-xl bg-[#0F1923] border border-[#2B3C4D] px-3.5 font-mono-num text-base font-semibold text-white disabled:opacity-60 focus:outline-none focus:border-emerald-500"
-          />
-        </div>
+        <GameBetBar
+          lang={lang}
+          user={user}
+          betAmount={Number(betAmount) || minBet}
+          minBet={minBet}
+          maxBet={maxBet}
+          disabled={phase === 'active'}
+          onChangeBet={(n) => setBetAmount(String(n))}
+          onOpenDeposit={onOpenDeposit}
+        />
 
         <div>
           <div className="flex items-center justify-between text-xs mb-1.5">
@@ -227,10 +275,10 @@ export function MinesGame({
                 type="button"
                 disabled={phase === 'active'}
                 onClick={() => setMineCount(c)}
-                className={`h-10 rounded-lg text-xs font-mono-num font-semibold border transition-colors cursor-pointer ${
+                className={`h-11 rounded-xl text-xs font-mono-num font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
                   mineCount === c
-                    ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300'
-                    : 'bg-[#0F1923] border-[#2B3C4D] text-slate-300 hover:text-white'
+                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                    : 'bg-white/[0.03] border-white/[0.08] text-slate-300 hover:text-white'
                 }`}
               >
                 {c}
@@ -240,22 +288,35 @@ export function MinesGame({
         </div>
 
         {phase === 'active' ? (
-          <button
-            type="button"
-            disabled={revealed.length === 0}
-            onClick={cashOut}
-            className="w-full h-12 rounded-xl font-bold text-sm text-[#052218] transition-transform active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-            style={{ backgroundColor: '#F59E0B' }}
-          >
-            {revealed.length === 0
-              ? lang === 'ar' ? 'اختر مربعاً آمناً أولاً' : 'Pick a safe tile first'
-              : `${lang === 'ar' ? 'سحب الأرباح' : 'Cash Out'} · ${formatEgp((Number(betAmount) || 0) * currentMult)} EGP`}
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={busyIndex !== null}
+              onClick={pickRandomTile}
+              className="w-full h-11 rounded-xl font-semibold text-xs text-slate-100 pb-btn-secondary flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+            >
+              <Dices className="w-4 h-4 text-emerald-400" />
+              {lang === 'ar' ? 'اختر مربعاً عشوائياً' : 'Pick Random Tile'}
+            </button>
+            <button
+              type="button"
+              disabled={revealed.length === 0}
+              onClick={cashOut}
+              className="w-full h-12 rounded-xl font-bold text-sm text-[#052218] transition-transform active:scale-[0.98] disabled:opacity-50 cursor-pointer shadow-[0_0_24px_rgba(245,158,11,0.45)]"
+              style={{ backgroundColor: '#F59E0B' }}
+            >
+              {revealed.length === 0
+                ? lang === 'ar'
+                  ? 'اختر مربعاً آمناً أولاً'
+                  : 'Pick a safe tile first'
+                : `${lang === 'ar' ? 'سحب الأرباح' : 'Cash Out'} · ${formatEgp((Number(betAmount) || 0) * currentMult)} EGP`}
+            </button>
+          </div>
         ) : (
           <button
             type="button"
             onClick={startRound}
-            className="w-full h-12 rounded-xl font-bold text-sm text-[#052218] transition-transform active:scale-[0.98] cursor-pointer"
+            className="w-full h-12 rounded-xl font-bold text-sm text-[#052218] pb-plus-aura cursor-pointer"
             style={{ backgroundColor: 'var(--pb-accent)' }}
           >
             {lang === 'ar' ? 'ابدأ لعبة جديدة' : 'Start Mines Round'}
@@ -264,10 +325,11 @@ export function MinesGame({
 
         <p className="text-[11px] text-slate-400 leading-relaxed">
           {lang === 'ar'
-            ? 'الوضع الافتراضي 15 لغم يمنحك 10 جواهر آمنة (فرصة 40% في أول ضغطة / 60% للمنصة). يمكنك تغيير عدد الألغام في أي وقت.'
-            : 'Default 15 mines places 10 safe gems (40% first-pick win chance / 60% house). Cash out after any safe gem.'}
+            ? 'اختر عدد الألغام والمكافآت كما تحب واسحب أرباحك بعد أي جوهرة آمنة · أقصى مضاعف 250×.'
+            : 'Choose your mine count to tune volatility and cash out after any safe gem · Max Multiplier 250×.'}
         </p>
       </div>
     </div>
   );
 }
+

@@ -1,6 +1,6 @@
 export type UserRole = 'player' | 'owner';
 export type Lang = 'en' | 'ar';
-export type NavTab = 'home' | 'sports' | 'casino' | 'wallet' | 'settings';
+export type NavTab = 'home' | 'sports' | 'casino' | 'settings';
 export type GameKey =
   | 'crash'
   | 'mines'
@@ -16,7 +16,47 @@ export type GameKey =
   | 'keno'
   | 'baccarat'
   | 'videopoker'
-  | 'scratch';
+  | 'scratch'
+  | 'pump'
+  | 'cases'
+  | 'bars'
+  | 'diamonds'
+  | 'chicken'
+  | 'slide'
+  | 'gemslot'
+  | 'pharaoh'
+  | 'neonfruits'
+  | 'dragonspin'
+  | 'sweetbomb'
+  | 'dragontiger'
+  | 'threecard'
+  | 'war'
+  | 'sicbo'
+  | 'coinflip'
+  | 'cups'
+  | 'penalty'
+  | 'rockpaper'
+  | 'jackpotwheel'
+  | 'balloonpop'
+  | 'goldmine'
+  | 'treasurechest'
+  | 'rocketladder'
+  | 'wheelofgold'
+  | 'darts'
+  | 'bowling'
+  | 'horserace'
+  | 'colorwheel'
+  | 'numberguess'
+  | 'flipcard'
+  | 'luckyseven'
+  | 'crystalrush'
+  | 'wolfhowl'
+  | 'pirateslot'
+  | 'aztecgold'
+  | 'cyberneon'
+  | 'spartans'
+  | 'spacecrash'
+  | 'coincascade';
 
 export interface PublicUser {
   id: string;
@@ -103,19 +143,42 @@ export interface FairnessLog {
   createdAt: string;
 }
 
+export type SportLeague =
+  | 'Premier League'
+  | 'La Liga'
+  | 'Serie A'
+  | 'Bundesliga'
+  | 'Ligue 1';
+
+export type BetMarket =
+  | '1X2'
+  | 'O/U 2.5'
+  | 'BTTS'
+  | 'DC'
+  | 'O/U 1.5'
+  | 'O/U 3.5';
+
 export interface SportMatch {
   id: string;
-  league: 'Premier League' | 'La Liga' | 'Champions League' | 'Egyptian Premier League';
+  league: SportLeague;
   leagueAr: string;
+  leagueFile?: string;
+  round?: string;
   homeTeam: string;
   awayTeam: string;
   homeShort: string;
   awayShort: string;
+  homeColor?: string;
+  awayColor?: string;
   isLive: boolean;
   minute?: number;
   homeScore: number;
   awayScore: number;
   kickoff: string;
+  kickoffIso?: string;
+  dateKey?: string;
+  hasExactTime?: boolean;
+  feedSource?: 'live' | 'fallback';
   odds: {
     home: number;
     draw: number;
@@ -124,6 +187,15 @@ export interface SportMatch {
     under25: number;
     bttsYes: number;
     bttsNo: number;
+    over15?: number;
+    under15?: number;
+    over35?: number;
+    under35?: number;
+    doubleChance?: {
+      homeDraw: number;
+      homeAway: number;
+      drawAway: number;
+    };
   };
 }
 
@@ -131,9 +203,14 @@ export interface BetSlipLeg {
   matchId: string;
   matchLabel: string;
   league: string;
-  market: '1X2' | 'O/U 2.5' | 'BTTS';
+  leagueFile?: string;
+  market: BetMarket;
   selection: string;
   odds: number;
+  kickoff?: string;
+  kickoffIso?: string;
+  realScore?: string;
+  legResult?: 'pending' | 'won' | 'lost';
 }
 
 export interface SportsBetRecord {
@@ -149,6 +226,7 @@ export interface SportsBetRecord {
   payoutEgp: number;
   createdAt: string;
   settledAt?: string;
+  realScoreNote?: string;
 }
 
 export interface OwnerStats {

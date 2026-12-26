@@ -58,9 +58,10 @@ export function AuthModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
-      <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] shadow-2xl animate-pb-fade-up overflow-hidden">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-[#2B3C4D]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4 animate-pb-backdrop">
+      <div className="relative w-full max-w-md rounded-t-3xl sm:rounded-3xl pb-glass-panel border border-emerald-500/25 shadow-2xl animate-pb-modal-pop overflow-hidden">
+        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-emerald-500/15 blur-3xl animate-pb-aura" />
+        <div className="relative flex items-center justify-between px-5 pt-5 pb-3 border-b border-[#2B3C4D]">
           <div>
             <h2 className="font-display text-xl font-bold text-white">
               {mode === 'login'
@@ -187,7 +188,7 @@ export function AuthModal({
           <button
             type="submit"
             disabled={loading}
-            className="w-full h-12 rounded-xl font-semibold text-sm text-[#052218] transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+            className="w-full h-12 rounded-xl font-bold text-sm text-[#052218] pb-plus-aura transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer"
             style={{ backgroundColor: 'var(--pb-accent)' }}
           >
             {loading

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Film, Globe, History, Lock, LogOut, ShieldCheck, User } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Film, Globe, History, Lock, LogOut, Plus, ShieldCheck, User } from 'lucide-react';
 import { apiRequest, formatEgp } from '../lib/api';
 import { t } from '../lib/i18n';
 import type { AppConfig, Lang, PublicUser, TransactionRecord } from '../types';
@@ -14,6 +14,7 @@ interface SettingsViewProps {
   user: PublicUser | null;
   transactions: TransactionRecord[];
   onNeedAuth: () => void;
+  onOpenDeposit?: () => void;
   onUserUpdated: (u: PublicUser) => void;
   onConfigUpdated: (cfg: AppConfig) => void;
   onLogout: () => void;
@@ -26,6 +27,7 @@ export function SettingsView({
   user,
   transactions,
   onNeedAuth,
+  onOpenDeposit,
   onUserUpdated,
   onConfigUpdated,
   onLogout,
@@ -33,6 +35,15 @@ export function SettingsView({
   const isOwner = user?.role === 'owner';
   const [tab, setTab] = useState<'profile' | 'password' | 'history' | 'owner'>(isOwner ? 'owner' : 'profile');
   const [showPromoStudio, setShowPromoStudio] = useState(false);
+
+  useEffect(() => {
+    if (isOwner) {
+      setTab('owner');
+    } else if (tab === 'owner') {
+      setTab('profile');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOwner]);
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -114,45 +125,8 @@ export function SettingsView({
         </div>
       </div>
 
-      <PWAInstallButton lang={lang} variant="card" />
-
-      {/* Direct Promo Video Ad Studio Launcher */}
-      <div className="rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-            <Film className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="text-sm font-bold text-white">
-              {lang === 'ar' ? 'استوديو إعلان الفيديو للموقع' : 'Website Promo Video Ad Studio'}
-            </div>
-            <div className="text-xs text-slate-400">
-              {lang === 'ar'
-                ? 'شاهد إعلان احترافي بصوت شخص مصري يشرح الموقع وحمّله مباشرة لـ TikTok و Reels و Facebook.'
-                : 'Preview and export an animated promo video with an Egyptian voiceover for TikTok, Reels & Facebook.'}
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowPromoStudio((v) => !v)}
-          className="h-10 px-4 rounded-xl font-semibold text-xs text-[#052218] shrink-0 cursor-pointer"
-          style={{ backgroundColor: 'var(--pb-accent)' }}
-        >
-          {showPromoStudio
-            ? lang === 'ar'
-              ? 'إخفاء الاستوديو'
-              : 'Hide Studio'
-            : lang === 'ar'
-              ? 'فتح استوديو الفيديو'
-              : 'Open Video Studio'}
-        </button>
-      </div>
-
-      {showPromoStudio && <PromoVideoStudio config={config} lang={lang} />}
-
       {!user ? (
-        <div className="rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-10 text-center space-y-4">
+        <div className="rounded-2xl pb-glass-panel p-10 text-center space-y-4">
           <User className="w-10 h-10 text-slate-500 mx-auto" />
           <div className="text-sm font-semibold text-white">
             {lang === 'ar' ? 'سجل الدخول لإدارة حسابك وسجل المعاملات' : 'Sign in to manage your profile and transaction history.'}
@@ -160,7 +134,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={onNeedAuth}
-            className="h-11 px-6 rounded-xl font-semibold text-sm text-[#052218] cursor-pointer"
+            className="h-11 px-6 rounded-xl font-semibold text-sm text-[#052218] pb-plus-aura cursor-pointer"
             style={{ backgroundColor: 'var(--pb-accent)' }}
           >
             {t(lang, 'signIn')} / {t(lang, 'register')}
@@ -168,6 +142,30 @@ export function SettingsView({
         </div>
       ) : (
         <>
+          {/* Quick Cashier Balance Card (replaces removed Wallet tab) */}
+          {onOpenDeposit && (
+            <div className="rounded-2xl pb-glass-panel p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 relative overflow-hidden">
+              <div className="pointer-events-none absolute -top-12 -end-12 w-40 h-40 rounded-full bg-emerald-500/15 blur-2xl" />
+              <div className="relative">
+                <div className="text-xs font-medium text-slate-400">
+                  {lang === 'ar' ? 'رصيد الحساب المتاح' : 'Available Playbet Balance'}
+                </div>
+                <div className="font-mono-num text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
+                  {formatEgp(user.balanceEgp)}{' '}
+                  <span className="text-sm font-semibold text-emerald-400">{t(lang, 'egp')}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenDeposit}
+                className="relative h-11 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#052218] font-bold text-xs flex items-center gap-2 pb-plus-aura cursor-pointer active:scale-[0.98] transition-all"
+              >
+                <Plus className="w-4 h-4 stroke-[3]" />
+                {lang === 'ar' ? 'إيداع أو سحب' : 'Deposit / Withdraw'}
+              </button>
+            </div>
+          )}
+
           {/* Settings Tab Bar */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {(
@@ -199,7 +197,7 @@ export function SettingsView({
             })}
           </div>
 
-          <div className="rounded-2xl bg-[#1E2B37] border border-[#2B3C4D] p-5">
+          <div className="rounded-2xl pb-glass-panel p-5">
             {msg && (
               <div
                 className={`mb-4 rounded-xl px-3.5 py-2.5 text-xs font-medium ${
@@ -342,6 +340,43 @@ export function SettingsView({
           </div>
         </>
       )}
+
+      <PWAInstallButton lang={lang} variant="card" />
+
+      {/* Direct Promo Video Ad Studio Launcher */}
+      <div className="rounded-2xl pb-glass-panel p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <Film className="w-5 h-5 text-emerald-400" />
+          </div>
+          <div>
+            <div className="text-sm font-bold text-white">
+              {lang === 'ar' ? 'استوديو إعلان الفيديو للموقع' : 'Website Promo Video Ad Studio'}
+            </div>
+            <div className="text-xs text-slate-400">
+              {lang === 'ar'
+                ? 'شاهد إعلان احترافي بصوت شخص مصري يشرح الموقع وحمّله مباشرة لـ TikTok و Reels و Facebook.'
+                : 'Preview and export an animated promo video with an Egyptian voiceover for TikTok, Reels & Facebook.'}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowPromoStudio((v) => !v)}
+          className="h-10 px-4 rounded-xl font-semibold text-xs text-[#052218] shrink-0 cursor-pointer"
+          style={{ backgroundColor: 'var(--pb-accent)' }}
+        >
+          {showPromoStudio
+            ? lang === 'ar'
+              ? 'إخفاء الاستوديو'
+              : 'Hide Studio'
+            : lang === 'ar'
+              ? 'فتح استوديو الفيديو'
+              : 'Open Video Studio'}
+        </button>
+      </div>
+
+      {showPromoStudio && <PromoVideoStudio config={config} lang={lang} />}
     </div>
   );
 }

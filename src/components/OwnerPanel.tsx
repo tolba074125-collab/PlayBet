@@ -170,13 +170,9 @@ export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
             </div>
           </div>
           <div className="rounded-xl bg-[#0F1923] border border-[#2B3C4D] p-3.5">
-            <div className="text-[11px] text-slate-400">Casino Rounds (Win%)</div>
+            <div className="text-[11px] text-slate-400">Casino Rounds / Wins</div>
             <div className="font-mono-num text-xl font-bold text-white mt-0.5">
-              {stats.totalRoundsPlayed} (
-              {stats.totalRoundsPlayed > 0
-                ? Math.round((stats.playerWinsCount / stats.totalRoundsPlayed) * 100)
-                : 40}
-              %)
+              {stats.totalRoundsPlayed} · {stats.playerWinsCount}
             </div>
           </div>
         </div>
@@ -357,7 +353,7 @@ export function OwnerPanel({ config, lang, onConfigUpdated }: OwnerPanelProps) {
 
             <div className="px-3 pt-2 flex gap-1.5 overflow-x-auto">
               {[
-                'Change Vodafone number to 01091032654',
+                'Change Vodafone number to 010000000',
                 'Set Crash win rate to 42%',
                 'Change accent color to #22C55E',
                 'Disable Lucky Wheel temporarily',
